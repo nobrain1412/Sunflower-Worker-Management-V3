@@ -1,0 +1,19 @@
+{
+  "name": "sunflower-autopost",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tự viết bài tuyển dụng (Claude) + tạo ảnh (Nano Banana) rồi lưu BẢN NHÁP vào Postiz để duyệt",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dry-run": "DRY_RUN=1 node --env-file=.env src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
