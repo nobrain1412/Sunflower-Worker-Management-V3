@@ -8,6 +8,7 @@ import { cellFromServer, summarize, detailText, cellColor, totalGio } from '../C
 import { useHoatDongCongNhan } from '../../hooks/useHoatDong';
 import { useAuth } from '../../context/AuthContext';
 import ChuyenKhoanModal from '../../components/ChuyenKhoanModal';
+import KhoaCongLogCard from '../../components/KhoaCongLogCard';
 import api from '../../hooks/useApi';
 import { useQueryClient } from '@tanstack/react-query';
 import { decodeCccdQrFromImage } from '../../utils/decodeCccdImage';
@@ -1054,6 +1055,11 @@ export default function CongNhanDetail() {
             </details>
           )}
         </div>
+        )}
+
+        {/* Ra vào cổng (khoá vân tay) — admin hoặc người có quyền KTX */}
+        {(isAdmin || user?.quyen_ktx) && (
+          <KhoaCongLogCard congNhanId={id} style={s.card} titleStyle={s.cardTitle} />
         )}
 
         {/* Tổng tạm ứng — chỉ admin / người tuyển xem */}

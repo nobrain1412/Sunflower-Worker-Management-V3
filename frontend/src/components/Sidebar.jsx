@@ -73,6 +73,16 @@ const NAV = [
     ),
   },
   {
+    to: '/khoa-cong', label: 'Ra vào cổng',
+    roles: ['admin'],
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="2"/>
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+      </svg>
+    ),
+  },
+  {
     to: '/dua-don', label: 'Đưa phỏng vấn',
     roles: ['admin'],
     icon: (
@@ -180,7 +190,7 @@ export default function Sidebar({ onClose }) {
   const visibleNav = NAV.filter((item) => {
     if (item.roles.includes(vaiTro)) return true;
     // Ngoài role, user được admin cấp quyền KTX cũng thấy mục "Phòng trọ" (/ktx)
-    if (['/ktx', '/ktx/nhanh', '/dua-don'].includes(item.to) && user?.quyen_ktx) return true;
+    if (['/ktx', '/ktx/nhanh', '/dua-don', '/khoa-cong'].includes(item.to) && user?.quyen_ktx) return true;
     return false;
   });
 

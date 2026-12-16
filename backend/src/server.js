@@ -4,6 +4,7 @@ const app    = require('./app');
 const logger = require('./utils/logger');
 const db     = require('./utils/db');
 const { batDauLichNhac } = require('./services/nhacDuaDonService');
+const { batDauLichDongBo } = require('./services/khoaCong/khoaCongService');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
@@ -29,6 +30,9 @@ async function start() {
 
   // Nhắc buổi sáng danh sách đưa đi phỏng vấn (web push)
   batDauLichNhac();
+
+  // Đồng bộ log khoá cổng vân tay (Tuya) theo lịch — tự tắt nếu chưa có khoá Tuya
+  batDauLichDongBo();
 }
 
 start();
