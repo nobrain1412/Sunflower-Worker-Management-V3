@@ -79,6 +79,12 @@ UPDATE cong_nhan cn
       WHERE tpt.cong_nhan_id = cn.id AND tpt.ngay_ra IS NULL
    );
 
+-- 5) Tạo chỉ mục chống xếp trùng (nếu migration 035 đã phải bỏ qua vì dữ liệu cũ trùng)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_thue_phong_giuong_dang_o
+  ON thue_phong(giuong_id) WHERE ngay_ra IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_thue_phong_cn_dang_o
+  ON thue_phong(cong_nhan_id) WHERE ngay_ra IS NULL;
+
 COMMIT;
 
 \echo '--- SAU KHI GỠ ---'

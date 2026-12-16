@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: swm_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/swm_ci
+      SKIP_BACKUP: 'true'
+      NODE_ENV: test
+      JWT_SECRET: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cài dependency backend
+        run: npm ci --prefix backend
+      - name: Kiểm tra cú pháp
+        run: find backend/src backend/scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Chạy toàn bộ migration trên DB trống
+        run: npm run migrate --prefix backend
+      - name: Chạy lại migration (phải bỏ qua hết, không lỗi)
+        run: npm run migrate --prefix backend
+      - name: Nạp app (bắt lỗi require / thiếu module)
+        run: node -e "require('./backend/src/app'); console.log('app loaded'); process.exit(0)"
+      - name: Test tính tiền KTX
+        run: node backend/scripts/test-tinh-tien-ktx.js
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cài dependency frontend
+        run: npm ci --prefix frontend --include=dev
+      - name: Build
+        run: npm run build --prefix frontend

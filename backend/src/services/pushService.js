@@ -6,11 +6,11 @@
  *   VAPID_SUBJECT                        — mailto:email-cua-ban hoặc https://ten-mien
  * Thiếu một trong ba → tính năng tự tắt, các API trả lỗi rõ ràng thay vì gãy.
  */
-const webpush = require('web-push');
 const db = require('../utils/db');
 const logger = require('../utils/logger');
 
 let daCauHinh = null;
+let webpush = null;
 
 function cauHinh() {
   if (daCauHinh !== null) return daCauHinh;
@@ -21,10 +21,12 @@ function cauHinh() {
     return daCauHinh;
   }
   try {
+    // Nạp thư viện chỉ khi có khoá: thiếu khoá thì app vẫn khởi động bình thường
+    webpush = require('web-push');
     webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
     daCauHinh = true;
   } catch (err) {
-    logger.error({ err: { message: err.message } }, 'Cấu hình VAPID không hợp lệ');
+    logger.error({ err: { message: err.message } }, 'Không bật được web push (khoá VAPID sai hoặc thiếu thư viện web-push), tính năng thông báo tắt');
     daCauHinh = false;
   }
   return daCauHinh;

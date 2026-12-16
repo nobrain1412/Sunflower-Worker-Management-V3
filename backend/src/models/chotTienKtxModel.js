@@ -6,7 +6,7 @@
  * Điện nước chỉ biết khi đã nhập hoá đơn tháng đó. Chưa có hoá đơn → điện nước = 0,
  * thieu_hoa_don = TRUE, và tự tính lại khi hoá đơn của phòng được lưu.
  */
-const db = require('../config/db');
+const db = require('../utils/db');
 const { tinhTienPhong, kyThang, tienDienNuoc } = require('../utils/tinhTienKtx');
 
 const isoDate = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
