@@ -383,31 +383,42 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
 
       await capNhat.mutateAsync(payload);
 
-      if (hadKtx && targetNoiO !== 'ktx') {
-        await api.put(`/ktx/thue-phong/${noiOHienTai.ktx.thue_phong_id}/tra`, { ngay_ra: today });
-      }
-      if (hadPhongTro && targetNoiO !== 'phong_tro') {
-        await api.put(`/phong-tro/thue/${noiOHienTai.phong_tro.thue_id}/tra`, { ngay_ra: today });
-      }
-
+      // Đổi chỗ ở: mỗi trường hợp gọi đúng một API, chạy trọn trong một
+      // transaction ở backend. Không "trả chỗ cũ rồi xếp chỗ mới" bằng 2 lệnh
+      // rời nữa: lệnh sau luôn bị chặn vì trùng ngày, công nhân mất chỗ ở.
       if (targetNoiO === 'ktx') {
         if (!form.giuong_id) throw new Error('Vui lòng chọn cụ thể KTX / phòng / giường');
+        const giuongMoi = parseInt(form.giuong_id, 10);
         const isSameBed = noiOHienTai?.ktx?.giuong_id && String(noiOHienTai.ktx.giuong_id) === String(form.giuong_id);
-        if (!isSameBed) {
-          if (hadKtx) {
-            await api.put(`/ktx/thue-phong/${noiOHienTai.ktx.thue_phong_id}/tra`, { ngay_ra: today });
-          }
-          await api.post(`/ktx/giuong/${parseInt(form.giuong_id, 10)}/xep`, { cong_nhan_id: cn.id, ngay_vao: today });
+        if (hadPhongTro) {
+          // Phòng trọ → KTX
+          await api.post(`/noi-o/cong-nhan/${cn.id}/doi`, { loai: 'ktx', giuong_id: giuongMoi, ngay: today });
+        } else if (hadKtx && !isSameBed) {
+          // KTX → giường KTX khác
+          await api.post(`/ktx/cong-nhan/${cn.id}/chuyen-phong`, { giuong_id: giuongMoi, ngay_chuyen: today });
+        } else if (!hadKtx) {
+          await api.post(`/ktx/giuong/${giuongMoi}/xep`, { cong_nhan_id: cn.id, ngay_vao: today });
         }
       }
       if (targetNoiO === 'phong_tro') {
         if (!form.phong_tro_id) throw new Error('Vui lòng chọn phòng trọ cụ thể');
+        const phongTroMoi = parseInt(form.phong_tro_id, 10);
         const isSamePhongTro = noiOHienTai?.phong_tro?.phong_tro_id && String(noiOHienTai.phong_tro.phong_tro_id) === String(form.phong_tro_id);
-        if (!isSamePhongTro) {
-          if (hadPhongTro) {
-            await api.put(`/phong-tro/thue/${noiOHienTai.phong_tro.thue_id}/tra`, { ngay_ra: today });
-          }
-          await api.post(`/phong-tro/${parseInt(form.phong_tro_id, 10)}/thue`, { cong_nhan_id: cn.id, ngay_vao: today });
+        if (hadKtx) {
+          // KTX → phòng trọ
+          await api.post(`/noi-o/cong-nhan/${cn.id}/doi`, { loai: 'phong_tro', phong_tro_id: phongTroMoi, ngay: today });
+        } else if (hadPhongTro && !isSamePhongTro) {
+          await api.post(`/phong-tro/thue/${noiOHienTai.phong_tro.thue_id}/chuyen-phong`, { phong_tro_id: phongTroMoi, ngay_chuyen: today });
+        } else if (!hadPhongTro) {
+          await api.post(`/phong-tro/${phongTroMoi}/thue`, { cong_nhan_id: cn.id, ngay_vao: today });
+        }
+      }
+      if (targetNoiO === 'tu_tuc' || targetNoiO === 'chua_co_phong') {
+        if (hadKtx) {
+          await api.put(`/ktx/thue-phong/${noiOHienTai.ktx.thue_phong_id}/tra`, { ngay_ra: today });
+        }
+        if (hadPhongTro) {
+          await api.put(`/phong-tro/thue/${noiOHienTai.phong_tro.thue_id}/tra`, { ngay_ra: today });
         }
       }
 
