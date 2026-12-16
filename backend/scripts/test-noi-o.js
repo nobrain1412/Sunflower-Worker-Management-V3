@@ -29,7 +29,9 @@ const noiO = async (id) => (await q(`SELECT trang_thai_noi_o FROM cong_nhan WHER
 (async () => {
   const ktx = (await q(`INSERT INTO ky_tuc_xa (ten) VALUES ('KTX thử') RETURNING id`))[0].id;
   const phong = (await q(`INSERT INTO phong (ktx_id, ten_phong, suc_chua, tien_phong) VALUES ($1, 'P1', 4, 1550000) RETURNING id`, [ktx]))[0].id;
-  const [g1, g2] = (await q(`INSERT INTO giuong (phong_id) VALUES ($1), ($1) RETURNING id`, [phong])).map((r) => r.id);
+  // Tạo phòng thì DB tự sinh giường theo sức chứa; lấy 2 giường đầu
+  const [g1, g2] = (await q(`SELECT id FROM giuong WHERE phong_id = $1 ORDER BY so_thu_tu LIMIT 2`, [phong])).map((r) => r.id);
+  assert.ok(g1 && g2, 'phòng thử phải có ít nhất 2 giường');
   const tro = (await q(`INSERT INTO phong_tro (ten) VALUES ('Trọ thử') RETURNING id`))[0].id;
 
   await ok('báo nghỉ: trả cả phòng trọ, về "chưa có phòng"', async () => {
