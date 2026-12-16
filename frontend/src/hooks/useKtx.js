@@ -199,3 +199,54 @@ export function useTaoHoaDon(phongId) {
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'hoa-don'] }),
   });
 }
+
+// ─── QUICK ACCESS ─────────────────────────────────────────
+export function useTimNhanh(q) {
+  return useQuery({
+    queryKey: ['ktx', 'nhanh', q],
+    queryFn: () => api.get('/ktx/nhanh/tim', { params: { q } }),
+    enabled: (q || '').trim().length >= 2,
+    staleTime: 5_000,
+  });
+}
+
+export function useGiuongTrong(ktxId, enabled = true) {
+  return useQuery({
+    queryKey: ['ktx', 'giuong-trong', ktxId || 'all'],
+    queryFn: () => api.get('/ktx/nhanh/giuong-trong', { params: { ktx_id: ktxId || undefined } }),
+    enabled,
+    staleTime: 5_000,
+  });
+}
+
+// Thao tác nhanh không gắn với 1 phòng cụ thể → làm mới mọi dữ liệu KTX
+function useKtxMutation(fn) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ktx'] });
+      qc.invalidateQueries({ queryKey: ['dua-don'] });
+    },
+  });
+}
+export const useXepNhanh = () => useKtxMutation(({ giuongId, ...data }) => api.post(`/ktx/giuong/${giuongId}/xep`, data));
+export const useTraNhanh = () => useKtxMutation(({ thuephongId, ...data }) => api.put(`/ktx/thue-phong/${thuephongId}/tra`, data));
+export const useChuyenNhanh = () => useKtxMutation(({ congNhanId, ...data }) => api.post(`/ktx/cong-nhan/${congNhanId}/chuyen-phong`, data));
+
+// ─── CHỐT TIỀN KHI NGHỈ ──────────────────────────────────
+export function useChotTienThang(thang, nam) {
+  return useQuery({
+    queryKey: ['ktx', 'chot-tien', thang, nam],
+    queryFn: () => api.get('/ktx/chot-tien', { params: { thang, nam } }),
+    staleTime: 15_000,
+  });
+}
+
+export function useTinhLaiChotTien() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (congNhanId) => api.post(`/ktx/chot-tien/cong-nhan/${congNhanId}/tinh-lai`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ktx', 'chot-tien'] }),
+  });
+}

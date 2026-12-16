@@ -3,6 +3,9 @@
  */
 const db = require('../utils/db');
 const { toIso, timChongLanNoiO, timChongLanGiuong, loiChongLan } = require('./noiOChungModel');
+const nhacDuaDonModel = require('./nhacDuaDonModel');
+const chotTienKtxModel = require('./chotTienKtxModel');
+const { tinhTienPhong, kyThang, tienDienNuoc } = require('../utils/tinhTienKtx');
 
 // ─── KY_TUC_XA ────────────────────────────────────────────
 async function findAllKtx() {
@@ -95,9 +98,11 @@ async function createPhong(data) {
     const sucChua = data.suc_chua ?? cu.suc_chua;
     const reactivated = await db.query(
       `UPDATE phong
-          SET active = TRUE, tang = $2, suc_chua = $3, tien_phong = $4, ghi_chu = $5
+          SET active = TRUE, tang = $2, suc_chua = $3, tien_phong = $4, ghi_chu = $5,
+              cach_tinh_tien = $6
         WHERE id = $1 RETURNING *`,
-      [cu.id, data.tang ?? cu.tang, sucChua, data.tien_phong ?? 0, data.ghi_chu ?? null],
+      [cu.id, data.tang ?? cu.tang, sucChua, data.tien_phong ?? 0, data.ghi_chu ?? null,
+       data.cach_tinh_tien ?? cu.cach_tinh_tien ?? 'theo_phong'],
     );
     const phong = reactivated.rows[0];
     // Đảm bảo đủ giường theo sức chứa (giữ giường cũ, chỉ thêm số còn thiếu)
@@ -112,10 +117,10 @@ async function createPhong(data) {
   }
 
   const result = await db.query(
-    `INSERT INTO phong (ktx_id, ten_phong, tang, suc_chua, tien_phong, ghi_chu)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    `INSERT INTO phong (ktx_id, ten_phong, tang, suc_chua, tien_phong, ghi_chu, cach_tinh_tien)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [data.ktx_id, data.ten_phong, data.tang ?? 1, data.suc_chua ?? 6,
-     data.tien_phong ?? 0, data.ghi_chu ?? null],
+     data.tien_phong ?? 0, data.ghi_chu ?? null, data.cach_tinh_tien ?? 'theo_phong'],
   );
   // Tự động tạo giường theo sức chứa
   const phong = result.rows[0];
@@ -129,7 +134,7 @@ async function createPhong(data) {
 }
 
 async function updatePhong(id, data) {
-  const allowed = ['ten_phong', 'tang', 'suc_chua', 'tien_phong', 'ghi_chu', 'active'];
+  const allowed = ['ten_phong', 'tang', 'suc_chua', 'tien_phong', 'cach_tinh_tien', 'ghi_chu', 'active'];
   const fields = [], params = [];
   for (const f of allowed) {
     if (f in data) { params.push(data[f]); fields.push(`${f} = $${params.length}`); }
@@ -365,7 +370,11 @@ async function xepGiuong(congNhanId, giuongId, ngayVao) {
         `UPDATE cong_nhan SET trang_thai_noi_o = 'ktx' WHERE id = $1`,
         [congNhanId],
       );
-      return result.rows[0];
+      // Người mới được xếp phòng → vào danh sách đưa đi phỏng vấn ngày hôm sau
+      const nhac = await nhacDuaDonModel.themTuXepPhong(client, {
+        congNhanId, ngayVao, trangThai: cn.rows[0].trang_thai,
+      });
+      return { ...result.rows[0], nhac_dua_don: nhac };
     });
   } catch (err) {
     throw doiLoiTrungThuePhong(err);
@@ -449,7 +458,14 @@ async function traPhong(thuephongId, ngayRa) {
       [ngayRa, thuephongId],
     );
     await dongBoTrangThaiNoiO(rec.cong_nhan_id, client);
-    return result.rows[0];
+    // Rời KTX → chốt luôn tiền KTX của tháng đó (không chặn trả phòng nếu lỗi)
+    let chotTien = null;
+    try {
+      chotTien = await chotTienKtxModel.chotTien(rec.cong_nhan_id, client);
+    } catch (err) {
+      console.warn(`[ktx] Không chốt được tiền KTX khi trả phòng ${thuephongId}:`, err.message);
+    }
+    return { ...result.rows[0], chot_tien: chotTien };
   });
 }
 
@@ -473,6 +489,15 @@ async function dongLuotOKtxKhiNghi(ids, ngayRa = null, exec = db) {
   const daDong = [...new Set(result.rows.map((r) => r.cong_nhan_id))];
   for (const id of daDong) {
     await dongBoTrangThaiNoiO(id, exec);
+  }
+  // Chốt tiền KTX tháng nghỉ cho từng người vừa trả phòng. Lỗi khi chốt tiền
+  // không được chặn việc báo nghỉ: ghi log, người dùng bấm "Tính lại" sau.
+  for (const id of daDong) {
+    try {
+      await chotTienKtxModel.chotTien(id, exec);
+    } catch (err) {
+      console.warn(`[ktx] Không chốt được tiền KTX cho công nhân ${id}:`, err.message);
+    }
   }
   return result.rows;
 }
@@ -692,25 +717,28 @@ async function createHoaDon(data) {
      data.nuoc_cu ?? 0, data.nuoc_moi ?? 0, data.don_gia_nuoc ?? 0,
      data.tien_phong ?? 0, data.ghi_chu ?? null],
   );
+  // Người đã nghỉ trong tháng này ở phòng này → tính lại tiền chốt với hoá đơn mới.
+  try {
+    await chotTienKtxModel.tinhLaiTheoPhongThang(data.phong_id, data.thang, data.nam);
+  } catch (err) {
+    console.warn('[ktx] Không tính lại được tiền chốt sau khi lưu hoá đơn:', err.message);
+  }
   return result.rows[0];
 }
 
 // ─── BÁO CÁO HÓA ĐƠN KTX THEO THÁNG ────────────────────────
-// Tính tiền KTX cho 1 tháng: kỳ tính CỐ ĐỊNH từ ngày đầu tháng → ngày cuối tháng.
-// Mỗi phòng có hoá đơn tháng đó (điện/nước/tiền phòng) → tổng tiền phòng được
-// PHÂN BỔ cho từng công nhân đang ở theo SỐ NGÀY ở trong kỳ (ai ở nhiều trả nhiều).
-// Người còn đang ở (chưa trả phòng) → chốt tới ngày cuối tháng.
-// Trả mảng phẳng (1 dòng / công nhân) để xuất Excel.
+// Kỳ tính CỐ ĐỊNH từ ngày đầu tháng → ngày cuối tháng; người còn đang ở chốt tới
+// cuối tháng. Tiền phòng tính theo số ngày ở, theo cách tính của từng phòng
+// (theo phòng: mỗi ngày chia đều cho người ở hôm đó; theo đầu người: giá/người).
+// Điện nước của phòng chia theo tỉ lệ số ngày ở. Xem utils/tinhTienKtx.js.
+// Trả mảng phẳng (1 dòng / lượt ở) để xuất Excel.
 async function findHoaDonKtxReport(thang, nam) {
-  const monthStart = new Date(Date.UTC(nam, thang - 1, 1));
-  const monthEnd   = new Date(Date.UTC(nam, thang, 0)); // ngày cuối tháng
-  const startISO = monthStart.toISOString().slice(0, 10);
-  const endISO   = monthEnd.toISOString().slice(0, 10);
+  const { startISO, endISO } = kyThang(thang, nam);
 
   // Công nhân có thời gian ở KTX GIAO với [đầu tháng, cuối tháng]
   const occ = await db.query(
     `SELECT k.id AS ktx_id, k.ten AS ktx_ten, p.id AS phong_id, p.ten_phong, p.tang,
-            p.tien_phong AS phong_tien_phong,
+            p.tien_phong AS phong_tien_phong, p.cach_tinh_tien,
             cn.ho_ten AS cong_nhan_ten, cn.cccd,
             tp.ngay_vao, tp.ngay_ra
        FROM thue_phong tp
@@ -733,21 +761,6 @@ async function findHoaDonKtxReport(thang, nam) {
   );
   const hoaDonByPhong = new Map(hd.rows.map((h) => [h.phong_id, h]));
 
-  // Ngày (Date/ISO) → mốc UTC nửa đêm để đếm ngày không lệch múi giờ
-  const toUtc = (d) => {
-    if (!d) return null;
-    const s = d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10);
-    const [y, m, dd] = s.split('-').map(Number);
-    return Date.UTC(y, m - 1, dd);
-  };
-  const startMs = toUtc(startISO), endMs = toUtc(endISO);
-  // Số ngày ở trong kỳ (bao gồm cả 2 đầu mút); còn ở → chốt tới cuối tháng
-  const soNgayTrongKy = (ngayVao, ngayRa) => {
-    const a = Math.max(toUtc(ngayVao), startMs);
-    const b = Math.min(ngayRa ? toUtc(ngayRa) : endMs, endMs);
-    return Math.max(0, Math.floor((b - a) / 86_400_000) + 1);
-  };
-
   // Gom công nhân theo phòng để phân bổ
   const byPhong = new Map();
   for (const r of occ.rows) {
@@ -758,28 +771,15 @@ async function findHoaDonKtxReport(thang, nam) {
   const rows = [];
   for (const [phongId, occupants] of byPhong) {
     const h = hoaDonByPhong.get(phongId);
-    const tienDien  = h ? Math.max(0, (Number(h.dien_moi) - Number(h.dien_cu)) * Number(h.don_gia_dien)) : 0;
-    const tienNuoc  = h ? Math.max(0, (Number(h.nuoc_moi) - Number(h.nuoc_cu)) * Number(h.don_gia_nuoc)) : 0;
-    const tienPhong = h ? Number(h.tien_phong) : Number(occupants[0].phong_tien_phong || 0);
-
-    const daysArr = occupants.map((o) => soNgayTrongKy(o.ngay_vao, o.ngay_ra));
-    const sumDays = daysArr.reduce((s, d) => s + d, 0);
-
-    // Phân bổ 1 khoản theo tỉ lệ ngày; người cuối "gánh" phần lẻ để tổng khớp
-    const allocate = (total) => {
-      const T = Math.round(Number(total) || 0);
-      if (sumDays <= 0) return occupants.map(() => 0);
-      let acc = 0;
-      return occupants.map((_, i) => {
-        if (i === occupants.length - 1) return T - acc;
-        const v = Math.round(T * daysArr[i] / sumDays);
-        acc += v;
-        return v;
-      });
-    };
-    const aDien = allocate(tienDien);
-    const aNuoc = allocate(tienNuoc);
-    const aPhong = allocate(tienPhong);
+    const cachTinh = occupants[0].cach_tinh_tien || 'theo_phong';
+    const tien = tinhTienPhong({
+      cachTinh,
+      giaPhong: h ? Number(h.tien_phong) : Number(occupants[0].phong_tien_phong || 0),
+      ...tienDienNuoc(h),
+      occupants,
+      startISO,
+      endISO,
+    });
 
     // Chỉ số công tơ của cả phòng — lặp lại trên mỗi dòng công nhân của phòng đó.
     // Phòng chưa nhập hoá đơn → null để file Excel bỏ trống thay vì hiện số 0 giả.
@@ -793,8 +793,6 @@ async function findHoaDonKtxReport(thang, nam) {
     };
 
     occupants.forEach((o, i) => {
-      const a = Math.max(toUtc(o.ngay_vao), startMs);
-      const b = Math.min(o.ngay_ra ? toUtc(o.ngay_ra) : endMs, endMs);
       rows.push({
         ktx_id:        o.ktx_id,
         ktx_ten:       o.ktx_ten,
@@ -802,14 +800,15 @@ async function findHoaDonKtxReport(thang, nam) {
         tang:          o.tang,
         cong_nhan_ten: o.cong_nhan_ten,
         cccd:          o.cccd,
-        tu_ngay:       new Date(a).toISOString().slice(0, 10),
-        den_ngay:      new Date(b).toISOString().slice(0, 10),
-        so_ngay:       daysArr[i],
+        tu_ngay:       tien[i].tu_ngay,
+        den_ngay:      tien[i].den_ngay,
+        so_ngay:       tien[i].so_ngay,
+        cach_tinh_tien: cachTinh,
         ...chiSo,
-        tien_dien:     aDien[i],
-        tien_nuoc:     aNuoc[i],
-        tien_phong:    aPhong[i],
-        tong:          aDien[i] + aNuoc[i] + aPhong[i],
+        tien_dien:     tien[i].tien_dien,
+        tien_nuoc:     tien[i].tien_nuoc,
+        tien_phong:    tien[i].tien_phong,
+        tong:          tien[i].tong,
         co_hoa_don:    !!h,
       });
     });
@@ -817,12 +816,66 @@ async function findHoaDonKtxReport(thang, nam) {
   return { rows, startISO, endISO };
 }
 
+// ─── QUICK ACCESS (màn hình nhanh trên điện thoại) ───────────
+// Tìm công nhân theo tên / CCCD / SĐT, kèm chỗ ở hiện tại để thao tác 1 chạm.
+async function timNhanh(q, limit = 20) {
+  const tuKhoa = String(q || '').trim();
+  if (tuKhoa.length < 2) return [];
+  const so = tuKhoa.replace(/\D/g, '');
+  const result = await db.query(
+    `SELECT cn.id, cn.ho_ten, cn.cccd, cn.so_dien_thoai, cn.trang_thai, cn.trang_thai_noi_o,
+            ct.ten_cong_ty,
+            tp.id AS thue_phong_id, tp.ngay_vao, tp.giuong_id, g.so_thu_tu AS so_giuong,
+            p.id AS phong_id, p.ten_phong, p.tang, k.id AS ktx_id, k.ten AS ktx_ten,
+            pt.ten AS phong_tro_ten
+       FROM cong_nhan cn
+       LEFT JOIN cong_ty ct   ON ct.id = cn.cong_ty_id
+       LEFT JOIN thue_phong tp ON tp.cong_nhan_id = cn.id AND tp.ngay_ra IS NULL
+       LEFT JOIN giuong g     ON g.id = tp.giuong_id
+       LEFT JOIN phong p      ON p.id = g.phong_id
+       LEFT JOIN ky_tuc_xa k  ON k.id = p.ktx_id
+       LEFT JOIN thue_phong_tro tpt ON tpt.cong_nhan_id = cn.id AND tpt.ngay_ra IS NULL
+       LEFT JOIN phong_tro pt ON pt.id = tpt.phong_tro_id
+      WHERE cn.deleted_at IS NULL
+        AND (cn.ho_ten ILIKE $1
+             OR ($2 <> '' AND (cn.cccd LIKE $3 OR regexp_replace(COALESCE(cn.so_dien_thoai,''), '\\D', '', 'g') LIKE $3)))
+      ORDER BY (tp.id IS NOT NULL) DESC, (cn.trang_thai = 'nghi_viec'), cn.ho_ten
+      LIMIT $4`,
+    [`%${tuKhoa}%`, so, `%${so}%`, Math.min(Math.max(Number(limit) || 20, 1), 50)],
+  );
+  return result.rows;
+}
+
+// Mọi giường còn trống trong các phòng đang hoạt động (phòng còn nhiều chỗ lên trước).
+async function giuongTrong(ktxId = null) {
+  const result = await db.query(
+    `WITH dang_o AS (
+       SELECT g.phong_id, COUNT(*)::int AS so_dang_o
+         FROM thue_phong tp JOIN giuong g ON g.id = tp.giuong_id
+        WHERE tp.ngay_ra IS NULL GROUP BY g.phong_id
+     )
+     SELECT g.id AS giuong_id, g.so_thu_tu, p.id AS phong_id, p.ten_phong, p.tang, p.suc_chua,
+            COALESCE(d.so_dang_o, 0) AS so_dang_o, k.id AS ktx_id, k.ten AS ktx_ten
+       FROM giuong g
+       JOIN phong p     ON p.id = g.phong_id AND p.active = TRUE
+       JOIN ky_tuc_xa k ON k.id = p.ktx_id AND k.active = TRUE
+       LEFT JOIN dang_o d ON d.phong_id = p.id
+      WHERE ($1::int IS NULL OR k.id = $1)
+        AND g.so_thu_tu <= p.suc_chua
+        AND COALESCE(d.so_dang_o, 0) < p.suc_chua
+        AND NOT EXISTS (SELECT 1 FROM thue_phong tp WHERE tp.giuong_id = g.id AND tp.ngay_ra IS NULL)
+      ORDER BY k.ten, (p.suc_chua - COALESCE(d.so_dang_o, 0)) DESC, p.tang, p.ten_phong, g.so_thu_tu`,
+    [ktxId],
+  );
+  return result.rows;
+}
+
 module.exports = {
   findAllKtx, findKtxById, createKtx, updateKtx,
   findPhongByKtx, findPhongById, createPhong, updatePhong, deletePhong,
   findGiuongByPhong, findGiuongById, updateGiuong,
   xepGiuong, traPhong, chuyenPhong, findThuephongByCongNhan, findUngVienXepPhong,
-  dongLuotOKtxKhiNghi,
+  dongLuotOKtxKhiNghi, timNhanh, giuongTrong,
   suaNgayVaoThuePhong, xoaThuePhong,
   findHoaDonByPhong, findHoaDonThang, findSoThangTruoc, createHoaDon,
   findHoaDonKtxReport,

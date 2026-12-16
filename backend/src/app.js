@@ -33,6 +33,7 @@ const tuyenDungRoutes      = require('./routes/tuyenDung');
 const traCuuCongRoutes     = require('./routes/traCuuCong');
 const xuatBangCongRoutes   = require('./routes/xuatBangCong');
 const deXuatNghiViecRoutes = require('./routes/deXuatNghiViec');
+const duaDonRoutes         = require('./routes/duaDon');
 
 const app = express();
 
@@ -103,6 +104,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/users',     usersRoutes);
 app.use('/api/ktx',       ktxRoutes);
 app.use('/api/phong-tro', phongTroRoutes);
+app.use('/api/dua-don',   duaDonRoutes);
 app.use('/api/tai-chinh', taiChinhRoutes);
 app.use('/api/ocr',       ocrRoutes);
 app.use('/api/upload',    uploadRoutes);
@@ -133,7 +135,10 @@ if (process.env.NODE_ENV === 'production') {
   // nó sẽ trỏ tới file JS đã đổi hash và không còn tồn tại → màn hình trắng.
   app.use(express.static(frontendDist, {
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('index.html')) {
+      // Service worker + manifest phải luôn lấy bản mới, nếu không trình duyệt
+      // giữ service worker cũ rất lâu sau mỗi lần deploy.
+      if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')
+          || filePath.endsWith('manifest.webmanifest')) {
         res.setHeader('Cache-Control', 'no-cache');
       } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
