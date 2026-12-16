@@ -63,7 +63,8 @@ async function findPhongByKtx(ktxId) {
      LEFT JOIN thue_phong tp ON tp.giuong_id = g.id AND tp.ngay_ra IS NULL
      WHERE p.ktx_id = $1 AND p.active = TRUE
      GROUP BY p.id
-     ORDER BY p.tang, p.ten_phong`,
+     -- Phòng còn giường trống lên trước (nhiều giường trống trước), rồi tầng/tên
+     ORDER BY GREATEST(p.suc_chua - COUNT(tp.id), 0) DESC, p.tang, p.ten_phong`,
     [ktxId],
   );
   return result.rows;

@@ -963,8 +963,56 @@ export default function KTX({ forcePhongTro = false }) {
     setKtxMediaUrls(toMediaArray(selectedKtx?.media_urls));
   }, [selectedKtx?.id]);
 
-  // Group by floor
-  const floors = [...new Set(phongList.map((p) => p.tang))].sort((a, b) => b - a);
+  // Phòng còn giường trống đưa lên đầu (nhiều giường trống trước); phòng đã đủ
+  // người xếp theo tầng như cũ. Thứ tự API: tầng → tên phòng, sort ổn định nên
+  // các phòng cùng số giường trống vẫn giữ thứ tự đó.
+  const soGiuongTrong = (p) => Math.max(0, Number(p.suc_chua ?? 0) - Number(p.so_dang_o ?? 0));
+  const phongConTrong = phongList
+    .filter((p) => soGiuongTrong(p) > 0)
+    .sort((a, b) => soGiuongTrong(b) - soGiuongTrong(a));
+  const phongDaDay = phongList.filter((p) => soGiuongTrong(p) === 0);
+  const floors = [...new Set(phongDaDay.map((p) => p.tang))].sort((a, b) => b - a);
+
+  const renderPhong = (p) => {
+    const occ = occupancy(p.so_giuong_thuc, p.so_dang_o, p.suc_chua);
+    const isSelected = selectedPhongId === p.id;
+    return (
+      <div
+        key={p.id}
+        onClick={() => setSelectedPhongId(isSelected ? null : p.id)}
+        style={{
+          ...s.roomCard,
+          background: occ.bg,
+          border: `1px solid ${isSelected ? occ.color : occ.border}`,
+          boxShadow: isSelected ? `0 0 0 2px ${occ.color}40` : 'none',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div style={{ ...s.roomId, color: occ.color }}>{p.ten_phong}</div>
+          {isAdmin && (
+            <button
+              title="Xoá phòng"
+              onClick={async (e) => {
+                e.stopPropagation();
+                if (!window.confirm(`Xoá phòng "${p.ten_phong}"?`)) return;
+                try { await xoaPhong.mutateAsync(p.id); }
+                catch (er) { alert(er?.message ?? 'Lỗi'); }
+              }}
+              style={{ background: 'transparent', border: 'none',
+                color: 'var(--red)', cursor: 'pointer', fontSize: 12,
+                padding: 0, lineHeight: 1 }}
+            >🗑</button>
+          )}
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 700, color: occ.color, fontFamily: "'JetBrains Mono', monospace" }}>
+          {p.so_dang_o ?? 0}<span style={{ fontSize: 11, fontWeight: 400 }}>/{p.suc_chua}</span>
+        </div>
+        <div style={{ ...s.roomLabel, color: occ.color }}>
+          {soGiuongTrong(p) > 0 ? `${occ.label} · còn ${soGiuongTrong(p)}` : occ.label}
+        </div>
+      </div>
+    );
+  };
 
   if (!coQuyenXem) {
     return (
@@ -1097,51 +1145,24 @@ export default function KTX({ forcePhongTro = false }) {
             {phongList.length === 0 ? (
               <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text3)' }}>Chưa có phòng nào trong khu này</div>
             ) : (
-              floors.map((tang) => (
-                <div key={tang} style={s.floorSection}>
-                  <div style={s.floorLabel}>Tầng {tang}</div>
-                  <div style={s.roomRow}>
-                    {phongList.filter((p) => p.tang === tang).map((p) => {
-                      const occ = occupancy(p.so_giuong_thuc, p.so_dang_o, p.suc_chua);
-                      const isSelected = selectedPhongId === p.id;
-                      return (
-                        <div
-                          key={p.id}
-                          onClick={() => setSelectedPhongId(isSelected ? null : p.id)}
-                          style={{
-                            ...s.roomCard,
-                            background: occ.bg,
-                            border: `1px solid ${isSelected ? occ.color : occ.border}`,
-                            boxShadow: isSelected ? `0 0 0 2px ${occ.color}40` : 'none',
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div style={{ ...s.roomId, color: occ.color }}>{p.ten_phong}</div>
-                            {isAdmin && (
-                              <button
-                                title="Xoá phòng"
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  if (!window.confirm(`Xoá phòng "${p.ten_phong}"?`)) return;
-                                  try { await xoaPhong.mutateAsync(p.id); }
-                                  catch (er) { alert(er?.message ?? 'Lỗi'); }
-                                }}
-                                style={{ background: 'transparent', border: 'none',
-                                  color: 'var(--red)', cursor: 'pointer', fontSize: 12,
-                                  padding: 0, lineHeight: 1 }}
-                              >🗑</button>
-                            )}
-                          </div>
-                          <div style={{ fontSize: 18, fontWeight: 700, color: occ.color, fontFamily: "'JetBrains Mono', monospace" }}>
-                            {p.so_dang_o ?? 0}<span style={{ fontSize: 11, fontWeight: 400 }}>/{p.suc_chua}</span>
-                          </div>
-                          <div style={{ ...s.roomLabel, color: occ.color }}>{occ.label}</div>
-                        </div>
-                      );
-                    })}
+              <>
+                {phongConTrong.length > 0 && (
+                  <div style={s.floorSection}>
+                    <div style={s.floorLabel}>Còn giường trống · {phongConTrong.length} phòng</div>
+                    <div style={s.roomRow}>
+                      {phongConTrong.map((p) => renderPhong(p))}
+                    </div>
                   </div>
-                </div>
-              ))
+                )}
+                {floors.map((tang) => (
+                  <div key={tang} style={s.floorSection}>
+                    <div style={s.floorLabel}>Tầng {tang} · đã đủ người</div>
+                    <div style={s.roomRow}>
+                      {phongDaDay.filter((p) => p.tang === tang).map((p) => renderPhong(p))}
+                    </div>
+                  </div>
+                ))}
+              </>
             )}
 
             {/* Legend */}
