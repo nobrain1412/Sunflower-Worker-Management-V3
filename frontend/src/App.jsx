@@ -29,6 +29,9 @@ const BuVanTayIn     = lazy(() => import('./pages/ChamCong/BuVanTayIn'));
 const XuatBangCong   = lazy(() => import('./pages/ChamCong/XuatBangCong'));
 const TaiChinh       = lazy(() => import('./pages/TaiChinh/index'));
 const KTX            = lazy(() => import('./pages/KTX/index'));
+const KtxNhanh       = lazy(() => import('./pages/KTX/Nhanh'));
+const ChotTienKtx    = lazy(() => import('./pages/KTX/ChotTien'));
+const DuaDon         = lazy(() => import('./pages/DuaDon/index'));
 const CongTy         = lazy(() => import('./pages/CongTy/index'));
 const CongTyDeXuat   = lazy(() => import('./pages/CongTy/DeXuatPage'));
 const BaoCao         = lazy(() => import('./pages/BaoCao/index'));
@@ -150,6 +153,15 @@ export default function App() {
             {/* Chỉ admin */}
             <Route path="/ktx" element={
               <RoleRoute allowedRoles={['admin']} allowKtx><KTX /></RoleRoute>
+            } />
+            <Route path="/ktx/nhanh" element={
+              <RoleRoute allowedRoles={['admin']} allowKtx><KtxNhanh /></RoleRoute>
+            } />
+            <Route path="/ktx/chot-tien" element={
+              <RoleRoute allowedRoles={['admin']} allowKtx><ChotTienKtx /></RoleRoute>
+            } />
+            <Route path="/dua-don" element={
+              <RoleRoute allowedRoles={['admin']} allowKtx><DuaDon /></RoleRoute>
             } />
 
             <Route path="/cong-ty" element={

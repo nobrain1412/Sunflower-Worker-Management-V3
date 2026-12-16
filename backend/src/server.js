@@ -3,6 +3,7 @@ require('dotenv').config();
 const app    = require('./app');
 const logger = require('./utils/logger');
 const db     = require('./utils/db');
+const { batDauLichNhac } = require('./services/nhacDuaDonService');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
@@ -25,6 +26,9 @@ async function start() {
   // dài hơn proxy và headersTimeout > keepAliveTimeout để tránh race đóng sớm.
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 70_000;
+
+  // Nhắc buổi sáng danh sách đưa đi phỏng vấn (web push)
+  batDauLichNhac();
 }
 
 start();

@@ -8,6 +8,7 @@ const { requireKtxAccess } = require('../middleware/auth');
 const asyncWrapper   = require('../utils/asyncWrapper');
 const { sendSuccess, sendCreated } = require('../utils/response');
 const ktxModel = require('../models/ktxModel');
+const chotTienKtxModel = require('../models/chotTienKtxModel');
 
 const router = Router();
 
@@ -75,6 +76,8 @@ const phongSchema = z.object({
   tang:      z.number().int().min(1).max(50).optional(),
   suc_chua:  z.number().int().min(1).max(20).optional(),
   tien_phong: z.number().nonnegative().optional(),
+  // theo_phong: tien_phong là giá cả phòng/tháng; theo_dau_nguoi: giá mỗi người/tháng
+  cach_tinh_tien: z.enum(['theo_phong', 'theo_dau_nguoi']).optional(),
   ghi_chu:   z.string().optional(),
 });
 
@@ -256,5 +259,39 @@ router.post('/phong/:phongId/hoa-don', requireKtxAccess,
     sendCreated(res, data, 'Lưu hóa đơn thành công');
   }),
 );
+
+// ─── QUICK ACCESS ─────────────────────────────────────────
+router.get('/nhanh/tim', requireKtxAccess, asyncWrapper(async (req, res) => {
+  sendSuccess(res, await ktxModel.timNhanh(req.query.q, req.query.limit));
+}));
+
+router.get('/nhanh/giuong-trong', requireKtxAccess, asyncWrapper(async (req, res) => {
+  const ktxId = req.query.ktx_id ? toPositiveInt(req.query.ktx_id, 'ID KTX') : null;
+  sendSuccess(res, await ktxModel.giuongTrong(ktxId));
+}));
+
+// ─── CHỐT TIỀN KTX KHI NGHỈ ───────────────────────────────
+// Danh sách người đã nghỉ trong tháng và số tiền KTX cần thu của tháng đó.
+router.get('/chot-tien', requireKtxAccess, asyncWrapper(async (req, res) => {
+  const now = new Date();
+  const thang = req.query.thang ? toPositiveInt(req.query.thang, 'Tháng') : now.getMonth() + 1;
+  const nam   = req.query.nam ? toPositiveInt(req.query.nam, 'Năm') : now.getFullYear();
+  if (thang > 12) { const e = new Error('Tháng không hợp lệ'); e.statusCode = 400; throw e; }
+  sendSuccess(res, await chotTienKtxModel.danhSachThang(thang, nam));
+}));
+
+router.get('/chot-tien/cong-nhan/:congNhanId', requireKtxAccess, asyncWrapper(async (req, res) => {
+  sendSuccess(res, await chotTienKtxModel.theoCongNhan(toPositiveInt(req.params.congNhanId, 'ID công nhân')));
+}));
+
+// Tính lại (ví dụ sau khi sửa ngày nghỉ). Hoá đơn mới lưu đã tự tính lại.
+router.post('/chot-tien/cong-nhan/:congNhanId/tinh-lai', requireKtxAccess, asyncWrapper(async (req, res) => {
+  const data = await chotTienKtxModel.chotTien(toPositiveInt(req.params.congNhanId, 'ID công nhân'));
+  if (!data) {
+    const e = new Error('Công nhân này chưa trả phòng KTX nên chưa có gì để chốt');
+    e.statusCode = 400; e.code = 'CHUA_TRA_PHONG'; throw e;
+  }
+  sendSuccess(res, data, 'Đã tính lại tiền chốt');
+}));
 
 module.exports = router;

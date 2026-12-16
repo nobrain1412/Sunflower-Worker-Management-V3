@@ -1,4 +1,5 @@
 const congNhanModel = require('../models/congNhanModel');
+const ktxModel = require('../models/ktxModel');
 const congTyModel = require('../models/congTyModel');
 const userModel = require('../models/userModel');
 const hoatDongLog = require('../models/hoatDongLogModel');
@@ -509,6 +510,21 @@ async function capNhat(id, data, actorUserId = null, scope = null) {
     } catch (e) {
       // eslint-disable-next-line no-console
       console.warn('phan_cong sync failed:', e.message);
+    }
+  }
+
+  // Vừa chuyển sang nghỉ việc → trả giường KTX đang giữ, chốt ra theo ngày nghỉ.
+  // Không làm vậy thì giường vẫn "có người" và họ vẫn bị chia tiền điện nước.
+  if (before) {
+    const nghiTruocKtx = before.trang_thai === 'nghi_viec' || !!before.ngay_nghi_viec;
+    const nghiSauKtx = updated.trang_thai === 'nghi_viec' || !!updated.ngay_nghi_viec;
+    if (!nghiTruocKtx && nghiSauKtx) {
+      try {
+        await ktxModel.dongLuotOKtxKhiNghi([id], null);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('Đóng lượt ở KTX khi nghỉ việc thất bại:', e.message);
+      }
     }
   }
 
