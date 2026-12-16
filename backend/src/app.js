@@ -36,6 +36,8 @@ const deXuatNghiViecRoutes = require('./routes/deXuatNghiViec');
 const duaDonRoutes         = require('./routes/duaDon');
 const khoaCongRoutes       = require('./routes/khoaCong');
 const khoaCongCaiDatRoutes = require('./routes/khoaCongCaiDat');
+const cameraRoutes = require('./routes/camera');
+const cameraKhuonMatRoutes = require('./routes/cameraKhuonMat');
 
 const app = express();
 
@@ -110,6 +112,8 @@ app.use('/api/dua-don',   duaDonRoutes);
 // Khoá cổng vân tay (Tuya) — cài-đặt đặt TRƯỚC vì path overlap
 app.use('/api/khoa-cong/cai-dat', khoaCongCaiDatRoutes);
 app.use('/api/khoa-cong', khoaCongRoutes);
+app.use('/api/camera/dang-ky', cameraKhuonMatRoutes);
+app.use('/api/camera', cameraRoutes);
 app.use('/api/tai-chinh', taiChinhRoutes);
 app.use('/api/ocr',       ocrRoutes);
 app.use('/api/upload',    uploadRoutes);

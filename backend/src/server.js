@@ -5,6 +5,7 @@ const logger = require('./utils/logger');
 const db     = require('./utils/db');
 const { batDauLichNhac } = require('./services/nhacDuaDonService');
 const { batDauLichDongBo } = require('./services/khoaCong/khoaCongService');
+const { batDauLichCamera } = require('./services/camera/cameraService');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
@@ -33,6 +34,8 @@ async function start() {
 
   // Đồng bộ log khoá cổng vân tay (Tuya) theo lịch — tự tắt nếu chưa có khoá Tuya
   batDauLichDongBo();
+  // Camera Imou: đồng bộ báo động + dọn dữ liệu khuôn mặt theo quy định riêng tư
+  batDauLichCamera();
 }
 
 start();

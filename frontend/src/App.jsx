@@ -33,6 +33,7 @@ const KtxNhanh       = lazy(() => import('./pages/KTX/Nhanh'));
 const ChotTienKtx    = lazy(() => import('./pages/KTX/ChotTien'));
 const DuaDon         = lazy(() => import('./pages/DuaDon/index'));
 const KhoaCong       = lazy(() => import('./pages/KhoaCong/index'));
+const Camera         = lazy(() => import('./pages/Camera/index'));
 const CongTy         = lazy(() => import('./pages/CongTy/index'));
 const CongTyDeXuat   = lazy(() => import('./pages/CongTy/DeXuatPage'));
 const BaoCao         = lazy(() => import('./pages/BaoCao/index'));
@@ -166,6 +167,9 @@ export default function App() {
             } />
             <Route path="/khoa-cong" element={
               <RoleRoute allowedRoles={['admin']} allowKtx><KhoaCong /></RoleRoute>
+            } />
+            <Route path="/camera" element={
+              <RoleRoute allowedRoles={['admin']}><Camera /></RoleRoute>
             } />
 
             <Route path="/cong-ty" element={

@@ -104,6 +104,15 @@ async function guiChoNguoiQuanLyKtx(payload) {
   return guiToiDanhSach(rows, payload);
 }
 
+// Chỉ gửi cho admin đang hoạt động (VD cảnh báo camera, vốn chỉ admin xem được)
+async function guiChoAdmin(payload) {
+  const { rows } = await db.query(
+    `SELECT ps.* FROM push_subscription ps JOIN users u ON u.id = ps.user_id
+      WHERE u.active = TRUE AND u.vai_tro = 'admin'`,
+  );
+  return guiToiDanhSach(rows, payload);
+}
+
 module.exports = {
-  batChua, khoaCongKhai, luuDangKy, xoaDangKy, demThietBi, guiChoUser, guiChoNguoiQuanLyKtx,
+  batChua, khoaCongKhai, luuDangKy, xoaDangKy, demThietBi, guiChoUser, guiChoNguoiQuanLyKtx, guiChoAdmin,
 };
