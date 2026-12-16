@@ -1,4 +1,5 @@
 const db = require('../utils/db');
+const ktxModel = require('./ktxModel');
 
 /**
  * Tất cả SQL liên quan đến cong_nhan tập trung ở đây.
@@ -455,7 +456,10 @@ async function softDelete(id) {
       RETURNING id`,
     [id],
   );
-  return result.rows[0] || null;
+  const deleted = result.rows[0] || null;
+  // Xoá hồ sơ thì trả giường KTX đang giữ (chốt ra hôm nay)
+  if (deleted) await ktxModel.dongLuotOKtxKhiNghi([deleted.id], null);
+  return deleted;
 }
 
 // Chuyển nhiều CN sang trạng thái nghỉ việc cùng lúc (bỏ qua CN đã nghỉ).
@@ -470,7 +474,10 @@ async function nghiViecHangLoat(ids, ngayNghiViec = null) {
       RETURNING id`,
     [ids, ngayNghiViec],
   );
-  return result.rows.map((r) => r.id);
+  const updatedIds = result.rows.map((r) => r.id);
+  // Nghỉ việc → trả giường KTX, chốt ra theo ngày nghỉ việc của từng người
+  await ktxModel.dongLuotOKtxKhiNghi(updatedIds, null);
+  return updatedIds;
 }
 
 module.exports = { findAll, distinctBoPhan, findForExport, findCccdImagesForExport, findById, findByCccd, create, update, updateAnh, findByCongTy, softDelete, autoUpdateTrangThai, nghiViecHangLoat };

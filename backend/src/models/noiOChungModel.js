@@ -24,8 +24,10 @@ function toIso(v) {
  * @param boQuaKtxId / boQuaTroId  id bản ghi đang sửa, không tự so với chính nó
  * @returns { nguon: 'ktx'|'phong_tro', mo_ta, ngay_vao, ngay_ra } | null
  */
-async function timChongLanNoiO({ congNhanId, ngayVao, ngayRa = null, boQuaKtxId = null, boQuaTroId = null }) {
-  const { rows } = await db.query(
+async function timChongLanNoiO({
+  congNhanId, ngayVao, ngayRa = null, boQuaKtxId = null, boQuaTroId = null,
+}, exec = db) {
+  const { rows } = await exec.query(
     `SELECT 'ktx' AS nguon, tp.id, tp.ngay_vao, tp.ngay_ra,
             k.ten || ' / phòng ' || p.ten_phong AS mo_ta
        FROM thue_phong tp
@@ -50,16 +52,19 @@ async function timChongLanNoiO({ congNhanId, ngayVao, ngayRa = null, boQuaKtxId 
   return rows[0] || null;
 }
 
-// Giường chỉ chứa 1 người → không cho hai lượt ở chồng ngày trên cùng giường
-async function timChongLanGiuong({ giuongId, ngayVao, ngayRa = null, boQuaThuePhongId = null }) {
-  const { rows } = await db.query(
+// Giường chỉ chứa 1 người → không cho hai lượt ở chồng ngày trên cùng giường.
+// Riêng ngày bàn giao được phép trùng: người cũ trả giường ngày D thì người mới
+// được vào ngay ngày D (chỉ "chạm" nhau ở đầu mút, không tính là chồng lấn).
+async function timChongLanGiuong({ giuongId, ngayVao, ngayRa = null, boQuaThuePhongId = null }, exec = db) {
+  const { rows } = await exec.query(
     `SELECT tp.id, tp.ngay_vao, tp.ngay_ra, cn.ho_ten AS cong_nhan_ten
        FROM thue_phong tp
        JOIN cong_nhan cn ON cn.id = tp.cong_nhan_id
       WHERE tp.giuong_id = $1
         AND ($2::int IS NULL OR tp.id <> $2)
         AND ${KHOANG_HOP_LE('tp')}
-        AND daterange(tp.ngay_vao, tp.ngay_ra, '[]') && daterange($3::date, $4::date, '[]')
+        AND tp.ngay_vao < COALESCE($4::date, 'infinity'::date)
+        AND COALESCE(tp.ngay_ra, 'infinity'::date) > $3::date
       LIMIT 1`,
     [giuongId, boQuaThuePhongId, ngayVao, ngayRa],
   );
