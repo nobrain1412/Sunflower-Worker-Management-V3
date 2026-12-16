@@ -132,6 +132,9 @@ async function run() {
     const sql = fs.readFileSync(path.join(dir, file), 'utf8');
     console.log(`Running migration: ${file}`);
     await db.query(sql);
+    // 001_init_schema.sql chạy DROP SCHEMA public trên DB mới tinh, xoá luôn
+    // bảng schema_migrations vừa tạo → tạo lại (no-op nếu đã có).
+    await ensureMigrationsTable();
     await db.query(
       'INSERT INTO schema_migrations (filename) VALUES ($1)',
       [file],
