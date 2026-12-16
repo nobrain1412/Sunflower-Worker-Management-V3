@@ -50,6 +50,10 @@ jobs:
         run: node -e "require('./backend/src/app'); console.log('app loaded'); process.exit(0)"
       - name: Test tính tiền KTX
         run: node backend/scripts/test-tinh-tien-ktx.js
+      - name: Test khoá cổng Tuya (ký, đọc log, quy tắc giờ làm)
+        run: node backend/scripts/test-khoa-cong.js
+      - name: Test khoá cổng với DB (đồng bộ giả, gán vân tay, cảnh báo)
+        run: node backend/scripts/test-khoa-cong-db.js
 
   frontend:
     runs-on: ubuntu-latest
