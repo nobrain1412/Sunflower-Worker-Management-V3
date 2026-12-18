@@ -26,7 +26,7 @@ async function findAll({ page = 1, limit = 20, sort = 'ho_ten', order = 'asc', t
   const sortExpr = SORT_EXPR[sort] || 'cn.ho_ten';
   const safeOrder = order === 'desc' ? 'DESC' : 'ASC';
 
-  const conditions = ['cn.deleted_at IS NULL'];
+  const conditions = ['cn.deleted_at IS NULL', 'NOT cn.ho_so_tam'];
   const params = [];
 
   // Áp dụng scope theo role
@@ -157,7 +157,7 @@ async function findAll({ page = 1, limit = 20, sort = 'ho_ten', order = 'asc', t
 // congTyId (tuỳ chọn): chỉ lấy bộ phận thuộc đúng công ty này (dùng khi đã
 // chọn công ty ở bộ lọc → không đổ bộ phận của công ty khác).
 async function distinctBoPhan(scope, congTyId = null) {
-  const conditions = ["cn.deleted_at IS NULL", "cn.bo_phan IS NOT NULL", "cn.bo_phan <> ''"];
+  const conditions = ["cn.deleted_at IS NULL", "NOT cn.ho_so_tam", "cn.bo_phan IS NOT NULL", "cn.bo_phan <> ''"];
   const params = [];
 
   if (scope?.type === 'vender') {
@@ -326,7 +326,7 @@ async function updateAnh(id, fields) {
 // - chuaNghi: true → chỉ CN chưa báo nghỉ việc (trạng thái ≠ nghỉ việc VÀ chưa có ngày nghỉ)
 // - loaiCongNhan: 'chinh_thuc' | 'thoi_vu' | undefined (cả 2 loại)
 async function findForExport({ scope, congTyId, chuaNghi, loaiCongNhan }) {
-  const conditions = ['cn.deleted_at IS NULL'];
+  const conditions = ['cn.deleted_at IS NULL', 'NOT cn.ho_so_tam'];
   const params = [];
 
   if (scope?.type === 'cong_ty') {
@@ -377,6 +377,7 @@ async function findForExport({ scope, congTyId, chuaNghi, loaiCongNhan }) {
 async function findCccdImagesForExport({ scope, congTyId, thang, nam }) {
   const conditions = [
     'cn.deleted_at IS NULL',
+    'NOT cn.ho_so_tam',
     '(cn.anh_cccd_truoc IS NOT NULL OR cn.anh_cccd_sau IS NOT NULL)',
   ];
   const params = [];

@@ -50,6 +50,8 @@ jobs:
         run: node -e "require('./backend/src/app'); console.log('app loaded'); process.exit(0)"
       - name: Test tính tiền KTX
         run: node backend/scripts/test-tinh-tien-ktx.js
+      - name: Test hồ sơ tạm KTX
+        run: node backend/scripts/test-ho-so-tam.js
 
   frontend:
     runs-on: ubuntu-latest

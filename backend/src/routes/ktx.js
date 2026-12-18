@@ -9,6 +9,7 @@ const asyncWrapper   = require('../utils/asyncWrapper');
 const { sendSuccess, sendCreated } = require('../utils/response');
 const ktxModel = require('../models/ktxModel');
 const chotTienKtxModel = require('../models/chotTienKtxModel');
+const hoSoTamModel = require('../models/hoSoTamModel');
 
 const router = Router();
 
@@ -269,6 +270,32 @@ router.get('/nhanh/giuong-trong', requireKtxAccess, asyncWrapper(async (req, res
   const ktxId = req.query.ktx_id ? toPositiveInt(req.query.ktx_id, 'ID KTX') : null;
   sendSuccess(res, await ktxModel.giuongTrong(ktxId));
 }));
+
+// Người mới đến chưa có trong hệ thống: chỉ cần họ tên + giường (hồ sơ tạm)
+router.post('/nhanh/nguoi-tam', requireKtxAccess,
+  validate(z.object({
+    ho_ten:   z.string().trim().min(2, 'Họ tên ít nhất 2 ký tự').max(100),
+    giuong_id: z.number().int().positive(),
+    ngay_vao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày vào không hợp lệ (định dạng YYYY-MM-DD)'),
+  })),
+  asyncWrapper(async (req, res) => {
+    const b = req.validatedBody;
+    const data = await hoSoTamModel.themNguoiTam({ hoTen: b.ho_ten, giuongId: b.giuong_id, ngayVao: b.ngay_vao });
+    sendCreated(res, data, 'Đã thêm người mới và xếp giường');
+  }),
+);
+
+// Gán hồ sơ tạm vào hồ sơ công nhân thật: chuyển lượt ở sang, ẩn hồ sơ tạm
+router.post('/nhanh/nguoi-tam/:tamId/gan', requireKtxAccess,
+  validate(z.object({ cong_nhan_id: z.number().int().positive() })),
+  asyncWrapper(async (req, res) => {
+    const data = await hoSoTamModel.ganHoSoTam(
+      toPositiveInt(req.params.tamId, 'ID hồ sơ tạm'),
+      req.validatedBody.cong_nhan_id,
+    );
+    sendSuccess(res, data, 'Đã gán vào hồ sơ công nhân');
+  }),
+);
 
 // ─── CHỐT TIỀN KTX KHI NGHỈ ───────────────────────────────
 // Danh sách người đã nghỉ trong tháng và số tiền KTX cần thu của tháng đó.

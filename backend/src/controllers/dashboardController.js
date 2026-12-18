@@ -30,11 +30,11 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
     // KPI tổng hợp công nhân
     db.query(`
       SELECT
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL)                                          AS tong_cong_nhan,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND cn.trang_thai = 'dang_lam')           AS dang_lam,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_HOM_NAY})                       AS cn_moi_hom_nay,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_THANG_NAY})                     AS cn_moi_thang_nay,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL
+        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam)                                          AS tong_cong_nhan,
+        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND cn.trang_thai = 'dang_lam')           AS dang_lam,
+        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY})                       AS cn_moi_hom_nay,
+        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_THANG_NAY})                     AS cn_moi_thang_nay,
+        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
                           AND date_trunc('month', ${NGAY_VAO}) = date_trunc('month', CURRENT_DATE - INTERVAL '1 month')) AS cn_moi_thang_truoc
       FROM cong_nhan cn
     `),
@@ -55,7 +55,7 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
              COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})              AS vao_hom_nay,
              COUNT(cn.id) FILTER (WHERE ${VAO_THANG_NAY})            AS vao_thang_nay
       FROM cong_ty ct
-      LEFT JOIN cong_nhan cn ON cn.cong_ty_id = ct.id AND cn.deleted_at IS NULL
+      LEFT JOIN cong_nhan cn ON cn.cong_ty_id = ct.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
       WHERE ct.active = TRUE OR cn.id IS NOT NULL
       GROUP BY ct.id, ct.ten_cong_ty, ct.active
       ORDER BY ct.ten_cong_ty
@@ -67,7 +67,7 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
              COUNT(cn.id)                                       AS so_luong_cn,
              COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})         AS moi_hom_nay
       FROM users u
-      LEFT JOIN cong_nhan cn ON cn.nguoi_tuyen_id = u.id AND cn.deleted_at IS NULL
+      LEFT JOIN cong_nhan cn ON cn.nguoi_tuyen_id = u.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
       WHERE (u.active = TRUE AND u.vai_tro IN ('vender','quan_ly','admin','cong_tac_vien'))
          OR cn.id IS NOT NULL
       GROUP BY u.id, u.ho_ten, u.active
@@ -84,7 +84,7 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
       FROM cong_nhan cn
       LEFT JOIN cong_ty ct ON ct.id = cn.cong_ty_id
       LEFT JOIN users   u  ON u.id  = cn.nguoi_tuyen_id
-      WHERE cn.deleted_at IS NULL AND ${VAO_HOM_NAY}
+      WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY}
       ORDER BY ct.ten_cong_ty NULLS LAST, cn.ho_ten
       LIMIT ${GIOI_HAN_CN_HOM_NAY}
     `),
@@ -97,14 +97,14 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
         COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL)                      AS knt_tong,
         COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL AND ${VAO_HOM_NAY})   AS knt_hom_nay
       FROM cong_nhan cn
-      WHERE cn.deleted_at IS NULL
+      WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
     `),
     // Hoạt động gần đây (gộp CN mới + giao dịch + xếp giường)
     db.query(`
       SELECT * FROM (
         SELECT 'cong_nhan' AS loai, cn.id, cn.ho_ten AS title, cn.created_at AS ts,
                NULL::numeric AS so_tien, NULL::text AS sub
-        FROM cong_nhan cn WHERE cn.deleted_at IS NULL
+        FROM cong_nhan cn WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
         UNION ALL
         SELECT 'giao_dich', g.id,
                COALESCE(cn.ho_ten, '—') AS title,
@@ -210,10 +210,10 @@ const getQuanLyDashboard = asyncWrapper(async (req, res) => {
   const [kpiRow, cnMoiNhat] = await Promise.all([
     db.query(
       `SELECT
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL ${ctyFilterSql})                                        AS tong_cong_nhan,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND cn.trang_thai = 'dang_lam' ${ctyFilterSql})         AS dang_lam,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_HOM_NAY} ${ctyFilterSql})                     AS cn_moi_hom_nay,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_THANG_NAY} ${ctyFilterSql})                   AS cn_moi_thang_nay
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam ${ctyFilterSql})                                        AS tong_cong_nhan,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND cn.trang_thai = 'dang_lam' ${ctyFilterSql})         AS dang_lam,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY} ${ctyFilterSql})                     AS cn_moi_hom_nay,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_THANG_NAY} ${ctyFilterSql})                   AS cn_moi_thang_nay
        FROM cong_nhan cn`,
       ctyParams,
     ),
@@ -225,7 +225,7 @@ const getQuanLyDashboard = asyncWrapper(async (req, res) => {
        FROM cong_nhan cn
        LEFT JOIN cong_ty ct ON ct.id = cn.cong_ty_id
        LEFT JOIN users   u  ON u.id  = cn.nguoi_tuyen_id
-       WHERE cn.deleted_at IS NULL ${filterIds.length ? `AND cn.cong_ty_id = ANY($1::int[])` : 'AND FALSE'}
+       WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam ${filterIds.length ? `AND cn.cong_ty_id = ANY($1::int[])` : 'AND FALSE'}
        ORDER BY ${NGAY_VAO} DESC, cn.created_at DESC
        LIMIT 10`,
       ctyParams,
@@ -253,10 +253,10 @@ const getVenderDashboard = asyncWrapper(async (req, res) => {
   const [kpiRow, cnMoiNhat] = await Promise.all([
     db.query(
       `SELECT
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL)                                         AS tong_cong_nhan,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND cn.trang_thai = 'dang_lam')          AS dang_lam,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_THANG_NAY})                    AS moi_thang_nay,
-         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND ${VAO_HOM_NAY})                      AS cn_moi_hom_nay
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam)                                         AS tong_cong_nhan,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND cn.trang_thai = 'dang_lam')          AS dang_lam,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_THANG_NAY})                    AS moi_thang_nay,
+         COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY})                      AS cn_moi_hom_nay
        FROM cong_nhan cn
        WHERE cn.nguoi_tuyen_id = $1`,
       [userId],
@@ -264,7 +264,7 @@ const getVenderDashboard = asyncWrapper(async (req, res) => {
     db.query(
       `SELECT cn.id, cn.ho_ten, cn.trang_thai, cn.so_dien_thoai, cn.ngay_vao_lam, cn.created_at
        FROM cong_nhan cn
-       WHERE cn.nguoi_tuyen_id = $1 AND cn.deleted_at IS NULL
+       WHERE cn.nguoi_tuyen_id = $1 AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
        ORDER BY ${NGAY_VAO} DESC, cn.created_at DESC
        LIMIT 10`,
       [userId],

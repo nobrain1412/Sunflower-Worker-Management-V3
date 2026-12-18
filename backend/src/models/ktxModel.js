@@ -234,7 +234,8 @@ async function findGiuongByPhong(phongId) {
             tp.ngay_vao,
             tp.ngay_ra,
             cn.id       AS cong_nhan_id,
-            cn.ho_ten   AS cong_nhan_ten
+            cn.ho_ten   AS cong_nhan_ten,
+            cn.ho_so_tam
      FROM giuong g
      LEFT JOIN thue_phong tp ON tp.giuong_id = g.id AND tp.ngay_ra IS NULL
      LEFT JOIN cong_nhan  cn ON cn.id = tp.cong_nhan_id
@@ -314,71 +315,74 @@ async function khoaVaKiemTraGiuong(client, giuongId, ngayVao, { giuongDangO = nu
 
 async function xepGiuong(congNhanId, giuongId, ngayVao) {
   try {
-    return await db.withTransaction(async (client) => {
-      // Khoá công nhân trước, giường sau (cùng thứ tự với chuyenPhong) để tránh deadlock
-      const cn = await client.query(
-        `SELECT id, trang_thai, trang_thai_noi_o
-           FROM cong_nhan WHERE id = $1 AND deleted_at IS NULL
-          FOR UPDATE`,
-        [congNhanId],
-      );
-      if (!cn.rows[0]) throw loiKtx(404, 'NOT_FOUND', 'Không tìm thấy công nhân');
-      if (cn.rows[0].trang_thai === 'nghi_viec') {
-        throw loiKtx(400, 'DA_NGHI_VIEC', 'Công nhân đã nghỉ việc, không xếp vào KTX được');
-      }
-      if (cn.rows[0].trang_thai_noi_o !== 'chua_co_phong') {
-        throw loiKtx(400, 'INVALID_TRANG_THAI_NOI_O',
-          'Chỉ được xếp phòng cho công nhân có trạng thái "chưa có phòng"');
-      }
-
-      // Trạng thái nơi ở có thể lệch với dữ liệu thật (sửa tay ở hồ sơ). Trước đây
-      // code âm thầm đóng lượt cũ; giờ báo lỗi để người dùng dùng "Chuyển phòng".
-      const dangOKtx = await client.query(
-        `SELECT 1 FROM thue_phong WHERE cong_nhan_id = $1 AND ngay_ra IS NULL LIMIT 1`,
-        [congNhanId],
-      );
-      if (dangOKtx.rows.length) {
-        throw loiKtx(400, 'DANG_O_KTX', 'Công nhân đang ở KTX, hãy dùng "Chuyển phòng"');
-      }
-      const dangOTro = await client.query(
-        `SELECT 1 FROM thue_phong_tro WHERE cong_nhan_id = $1 AND ngay_ra IS NULL LIMIT 1`,
-        [congNhanId],
-      );
-      if (dangOTro.rows.length) {
-        throw loiKtx(400, 'DANG_O_PHONG_TRO', 'Công nhân đang ở phòng trọ, hãy trả phòng trọ trước');
-      }
-
-      // Không cho ngày vào rơi vào khoảng một lượt ở cũ (KTX hoặc phòng trọ)
-      const trung = await timChongLanNoiO({ congNhanId, ngayVao }, client);
-      if (trung) {
-        const noi = trung.nguon === 'ktx' ? 'KTX' : 'phòng trọ';
-        const ra = toIso(trung.ngay_ra);
-        throw loiChongLan(
-          `Ngày vào trùng với lượt ở ${noi} trước của công nhân (${trung.mo_ta}`
-          + `${ra ? `, ra ngày ${ddmmyyyy(ra)}` : ''}). Chọn ngày vào sau ngày ra.`,
-        );
-      }
-
-      await khoaVaKiemTraGiuong(client, giuongId, ngayVao);
-
-      const result = await client.query(
-        `INSERT INTO thue_phong (cong_nhan_id, giuong_id, ngay_vao)
-         VALUES ($1,$2,$3) RETURNING *`,
-        [congNhanId, giuongId, ngayVao],
-      );
-      await client.query(
-        `UPDATE cong_nhan SET trang_thai_noi_o = 'ktx' WHERE id = $1`,
-        [congNhanId],
-      );
-      // Người mới được xếp phòng → vào danh sách đưa đi phỏng vấn ngày hôm sau
-      const nhac = await nhacDuaDonModel.themTuXepPhong(client, {
-        congNhanId, ngayVao, trangThai: cn.rows[0].trang_thai,
-      });
-      return { ...result.rows[0], nhac_dua_don: nhac };
-    });
+    return await db.withTransaction((client) => xepGiuongTrongGiaoDich(client, congNhanId, giuongId, ngayVao));
   } catch (err) {
     throw doiLoiTrungThuePhong(err);
   }
+}
+
+// Phần thân của xếp giường, chạy trong transaction có sẵn (dùng chung với thêm hồ sơ tạm)
+async function xepGiuongTrongGiaoDich(client, congNhanId, giuongId, ngayVao) {
+  // Khoá công nhân trước, giường sau (cùng thứ tự với chuyenPhong) để tránh deadlock
+  const cn = await client.query(
+    `SELECT id, trang_thai, trang_thai_noi_o
+       FROM cong_nhan WHERE id = $1 AND deleted_at IS NULL
+      FOR UPDATE`,
+    [congNhanId],
+  );
+  if (!cn.rows[0]) throw loiKtx(404, 'NOT_FOUND', 'Không tìm thấy công nhân');
+  if (cn.rows[0].trang_thai === 'nghi_viec') {
+    throw loiKtx(400, 'DA_NGHI_VIEC', 'Công nhân đã nghỉ việc, không xếp vào KTX được');
+  }
+  if (cn.rows[0].trang_thai_noi_o !== 'chua_co_phong') {
+    throw loiKtx(400, 'INVALID_TRANG_THAI_NOI_O',
+      'Chỉ được xếp phòng cho công nhân có trạng thái "chưa có phòng"');
+  }
+
+  // Trạng thái nơi ở có thể lệch với dữ liệu thật (sửa tay ở hồ sơ). Trước đây
+  // code âm thầm đóng lượt cũ; giờ báo lỗi để người dùng dùng "Chuyển phòng".
+  const dangOKtx = await client.query(
+    `SELECT 1 FROM thue_phong WHERE cong_nhan_id = $1 AND ngay_ra IS NULL LIMIT 1`,
+    [congNhanId],
+  );
+  if (dangOKtx.rows.length) {
+    throw loiKtx(400, 'DANG_O_KTX', 'Công nhân đang ở KTX, hãy dùng "Chuyển phòng"');
+  }
+  const dangOTro = await client.query(
+    `SELECT 1 FROM thue_phong_tro WHERE cong_nhan_id = $1 AND ngay_ra IS NULL LIMIT 1`,
+    [congNhanId],
+  );
+  if (dangOTro.rows.length) {
+    throw loiKtx(400, 'DANG_O_PHONG_TRO', 'Công nhân đang ở phòng trọ, hãy trả phòng trọ trước');
+  }
+
+  // Không cho ngày vào rơi vào khoảng một lượt ở cũ (KTX hoặc phòng trọ)
+  const trung = await timChongLanNoiO({ congNhanId, ngayVao }, client);
+  if (trung) {
+    const noi = trung.nguon === 'ktx' ? 'KTX' : 'phòng trọ';
+    const ra = toIso(trung.ngay_ra);
+    throw loiChongLan(
+      `Ngày vào trùng với lượt ở ${noi} trước của công nhân (${trung.mo_ta}`
+      + `${ra ? `, ra ngày ${ddmmyyyy(ra)}` : ''}). Chọn ngày vào sau ngày ra.`,
+    );
+  }
+
+  await khoaVaKiemTraGiuong(client, giuongId, ngayVao);
+
+  const result = await client.query(
+    `INSERT INTO thue_phong (cong_nhan_id, giuong_id, ngay_vao)
+     VALUES ($1,$2,$3) RETURNING *`,
+    [congNhanId, giuongId, ngayVao],
+  );
+  await client.query(
+    `UPDATE cong_nhan SET trang_thai_noi_o = 'ktx' WHERE id = $1`,
+    [congNhanId],
+  );
+  // Người mới được xếp phòng → vào danh sách đưa đi phỏng vấn ngày hôm sau
+  const nhac = await nhacDuaDonModel.themTuXepPhong(client, {
+    congNhanId, ngayVao, trangThai: cn.rows[0].trang_thai,
+  });
+  return { ...result.rows[0], nhac_dua_don: nhac };
 }
 
 // Sửa ngày vào của 1 lượt ở KTX (kể cả lượt đã trả phòng) — dùng khi nhập sai ngày.
@@ -824,7 +828,7 @@ async function timNhanh(q, limit = 20) {
   const so = tuKhoa.replace(/\D/g, '');
   const result = await db.query(
     `SELECT cn.id, cn.ho_ten, cn.cccd, cn.so_dien_thoai, cn.trang_thai, cn.trang_thai_noi_o,
-            ct.ten_cong_ty,
+            cn.ho_so_tam, ct.ten_cong_ty,
             tp.id AS thue_phong_id, tp.ngay_vao, tp.giuong_id, g.so_thu_tu AS so_giuong,
             p.id AS phong_id, p.ten_phong, p.tang, k.id AS ktx_id, k.ten AS ktx_ten,
             pt.ten AS phong_tro_ten
@@ -875,8 +879,9 @@ module.exports = {
   findPhongByKtx, findPhongById, createPhong, updatePhong, deletePhong,
   findGiuongByPhong, findGiuongById, updateGiuong,
   xepGiuong, traPhong, chuyenPhong, findThuephongByCongNhan, findUngVienXepPhong,
-  dongLuotOKtxKhiNghi, timNhanh, giuongTrong,
+  dongLuotOKtxKhiNghi, timNhanh, giuongTrong, xepGiuongTrongGiaoDich, dongBoTrangThaiNoiO,
   suaNgayVaoThuePhong, xoaThuePhong,
   findHoaDonByPhong, findHoaDonThang, findSoThangTruoc, createHoaDon,
   findHoaDonKtxReport,
+  loiKtx, doiLoiTrungThuePhong,
 };
