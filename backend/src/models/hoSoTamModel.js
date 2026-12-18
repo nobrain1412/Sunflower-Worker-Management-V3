@@ -118,7 +118,15 @@ async function ganHoSoTam(tamId, congNhanId) {
         );
       }
 
-      await ktxModel.dongBoTrangThaiNoiO(congNhanId, client);
+      // Trạng thái nơi ở của hồ sơ thật theo lượt ở đang mở vừa nhận
+      const moKtx = luotKtx.rows.some((r) => !r.ngay_ra);
+      const moTro = luotTro.rows.some((r) => !r.ngay_ra);
+      if (moKtx || moTro) {
+        await client.query(`UPDATE cong_nhan SET trang_thai_noi_o = $2 WHERE id = $1`,
+          [congNhanId, moKtx ? 'ktx' : 'phong_tro']);
+      } else {
+        await ktxModel.dongBoTrangThaiNoiO(congNhanId, client);
+      }
       await client.query(
         `UPDATE cong_nhan
             SET deleted_at = NOW(), trang_thai_noi_o = 'chua_co_phong',
