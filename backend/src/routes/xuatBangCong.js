@@ -16,6 +16,7 @@ const { sendSuccess } = require('../utils/response');
 const svc = require('../services/xuatBangCongService');
 const model = require('../models/xuatBangCongModel');
 const congNhanModel = require('../models/congNhanModel');
+const thongBaoService = require('../services/thongBaoService');
 const db = require('../utils/db');
 
 const router = Router();
@@ -166,6 +167,8 @@ router.post('/nghi-viec',
     }
     const ngayNghiViec = req.body?.ngay_nghi_viec || null;
     const updated = await congNhanModel.nghiViecHangLoat(ids, ngayNghiViec);
+    // Báo vendor + quản lý (chạy nền, mỗi người nhận 1 tin gộp)
+    if (updated.length > 0) thongBaoService.baoNghiViecNen(updated, req.user.id);
     sendSuccess(res, { da_cap_nhat: updated.length, ids: updated },
       `Đã chuyển ${updated.length} công nhân sang nghỉ việc`);
   }),

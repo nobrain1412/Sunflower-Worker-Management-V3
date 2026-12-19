@@ -1,4 +1,5 @@
-/* Service worker: chỉ dùng để nhận thông báo đẩy (nhắc đưa đi phỏng vấn).
+/* Service worker: chỉ dùng để nhận thông báo đẩy (nhắc đưa phỏng vấn, công nhân nghỉ,
+   bảng vân tay mới, trả đồng phục).
    Không cache trang, nên không ảnh hưởng tới việc deploy bản mới. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

@@ -113,16 +113,18 @@ router.post('/commit',
       const parsed = await bangVanTaySvc.parseWorkbook(req.file.buffer);
       if (parsed.months.length > 0) {
         const { thang, nam } = parsed.months[0];
-        await bangVanTaySvc.commit(congTyId, thang, nam, parsed, req.user.id, { skipLog: true });
-        traCuu = { thang, nam, so_dong: parsed.soDong };
+        const kq = await bangVanTaySvc.commit(congTyId, thang, nam, parsed, req.user.id, { skipLog: true });
+        traCuu = { thang, nam, so_dong: parsed.soDong, thong_bao: kq.thong_bao };
       }
     } catch (err) {
       logger.warn({ err }, 'Snapshot bảng vân tay tra cứu thất bại (import cham_cong vẫn thành công)');
     }
 
     const msgTraCuu = traCuu ? ` · đã lưu tra cứu T${traCuu.thang}/${traCuu.nam} (${traCuu.so_dong} dòng)` : '';
+    const soBao = traCuu?.thong_bao?.so_nguoi_nhan || 0;
+    const msgBao = soBao > 0 ? ` · đã báo ${soBao} vendor/quản lý` : '';
     sendSuccess(res, { ...result, tra_cuu: traCuu },
-      `Import xong: thêm ${result.inserted}, cập nhật ${result.updated}, skip ${result.skipped}${msgTraCuu}`);
+      `Import xong: thêm ${result.inserted}, cập nhật ${result.updated}, skip ${result.skipped}${msgTraCuu}${msgBao}`);
   }),
 );
 
