@@ -10,6 +10,8 @@
  */
 const ExcelJS = require('exceljs');
 const db = require('../utils/db');
+const logger = require('../utils/logger');
+const thongBaoService = require('./thongBaoService');
 
 function badRequest(message, code) {
   const e = new Error(message);
@@ -209,7 +211,7 @@ async function analyzeAgainstExisting(parsed, congTyId, thang, nam) {
 /**
  * UPSERT ghi đè toàn bộ dữ liệu tháng.
  */
-async function commit(congTyId, thang, nam, parsed, userId, { skipLog = false } = {}) {
+async function commit(congTyId, thang, nam, parsed, userId, { skipLog = false, thongBao = true } = {}) {
   const duLieu = {
     headers: parsed.headers,
     rows: parsed.rows,
@@ -244,7 +246,20 @@ async function commit(congTyId, thang, nam, parsed, userId, { skipLog = false } 
       );
     } catch { /* log lỗi không được chặn nghiệp vụ chính */ }
   }
-  return { thang, nam, so_dong: parsed.soDong, so_cong_nhan: parsed.soCongNhan, is_insert: isInsert };
+  // Báo vendor / quản lý có công nhân trong bảng vừa tải. Lỗi gửi không làm hỏng việc lưu bảng.
+  let tb = { so_nguoi_nhan: 0, so_thiet_bi: 0, so_cong_nhan: 0 };
+  if (thongBao) {
+    try {
+      tb = await thongBaoService.baoBangVanTay({
+        congTyId, thang, nam, maSet: parsed.maSet, actorId: userId || null,
+      });
+    } catch (err) {
+      logger.warn({ message: err.message }, 'Gửi thông báo bảng vân tay thất bại');
+    }
+  }
+  return {
+    thang, nam, so_dong: parsed.soDong, so_cong_nhan: parsed.soCongNhan, is_insert: isInsert, thong_bao: tb,
+  };
 }
 
 // Danh sách các tháng đã có dữ liệu của 1 công ty (cho dropdown UI).

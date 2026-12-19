@@ -34,6 +34,8 @@ const traCuuCongRoutes     = require('./routes/traCuuCong');
 const xuatBangCongRoutes   = require('./routes/xuatBangCong');
 const deXuatNghiViecRoutes = require('./routes/deXuatNghiViec');
 const duaDonRoutes         = require('./routes/duaDon');
+const thongBaoRoutes       = require('./routes/thongBao');
+const dongPhucRoutes       = require('./routes/dongPhuc');
 
 const app = express();
 
@@ -105,6 +107,8 @@ app.use('/api/users',     usersRoutes);
 app.use('/api/ktx',       ktxRoutes);
 app.use('/api/phong-tro', phongTroRoutes);
 app.use('/api/dua-don',   duaDonRoutes);
+app.use('/api/thong-bao', thongBaoRoutes);
+app.use('/api/dong-phuc', dongPhucRoutes);
 app.use('/api/tai-chinh', taiChinhRoutes);
 app.use('/api/ocr',       ocrRoutes);
 app.use('/api/upload',    uploadRoutes);
