@@ -133,8 +133,13 @@ async function phanCoDb() {
     const congNhanService = require('../src/services/congNhanService');
     await ok('báo nghỉ việc qua sửa hồ sơ → vendor + quản lý công ty nhận, admin thao tác không nhận', async () => {
       await congNhanService.capNhat(cn1, { trang_thai: 'nghi_viec', ngay_nghi_viec: '2026-12-18' }, admin, { type: 'all' });
-      // chạy nền → đợi một chút
-      for (let i = 0; i < 50 && (await thongBaoCua(venA, 'nghi_viec')).length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      // Gửi chạy nền, lần lượt từng người nhận → đợi tới khi CẢ vendor và quản lý đều có tin
+      // (chỉ đợi người đầu tiên thì quản lý có thể chưa kịp có tin → test chập chờn).
+      for (let i = 0; i < 100; i++) {
+        const [x, y] = await Promise.all([thongBaoCua(venA, 'nghi_viec'), thongBaoCua(ql1, 'nghi_viec')]);
+        if (x.length > 0 && y.length > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       const a = await thongBaoCua(venA, 'nghi_viec');
       const q = await thongBaoCua(ql1, 'nghi_viec');
       assert.equal(a.length, 1);
