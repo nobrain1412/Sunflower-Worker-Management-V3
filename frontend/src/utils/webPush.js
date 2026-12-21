@@ -1,4 +1,5 @@
 // Bật / tắt thông báo đẩy (Web Push) cho thiết bị đang dùng.
+// Dùng /api/thong-bao/push/* để MỌI tài khoản (vender, quản lý...) bật được, không chỉ người có quyền KTX.
 import api from '../hooks/useApi';
 
 export function hoTroThongBao() {
@@ -46,7 +47,7 @@ export async function batThongBao(vapidPublicKey) {
     });
   }
   const json = sub.toJSON();
-  await api.post('/dua-don/push/dang-ky', { endpoint: json.endpoint, keys: json.keys });
+  await api.post('/thong-bao/push/dang-ky', { endpoint: json.endpoint, keys: json.keys });
   return sub;
 }
 
@@ -55,5 +56,5 @@ export async function tatThongBao() {
   if (!sub) return;
   const endpoint = sub.endpoint;
   await sub.unsubscribe();
-  await api.post('/dua-don/push/huy-dang-ky', { endpoint });
+  await api.post('/thong-bao/push/huy-dang-ky', { endpoint });
 }

@@ -263,6 +263,13 @@ export default function ImportChamCongExcel() {
                 <b>Thêm:</b> {result.inserted} · <b>Cập nhật:</b> {result.updated} · <b>Skip:</b> {result.skipped}
                 {result.errorRows > 0 && ` · Lỗi: ${result.errorRows}`}
               </div>
+              {result.tra_cuu?.thong_bao && (
+                <div style={s.successText}>
+                  {result.tra_cuu.thong_bao.so_nguoi_nhan > 0
+                    ? `Đã báo ${result.tra_cuu.thong_bao.so_nguoi_nhan} vendor/quản lý có công nhân trong bảng.`
+                    : 'Không có vendor/quản lý nào cần báo (hoặc vừa báo trong 30 phút trước).'}
+                </div>
+              )}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
