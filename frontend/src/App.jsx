@@ -29,7 +29,6 @@ const BuVanTayIn     = lazy(() => import('./pages/ChamCong/BuVanTayIn'));
 const XuatBangCong   = lazy(() => import('./pages/ChamCong/XuatBangCong'));
 const TaiChinh       = lazy(() => import('./pages/TaiChinh/index'));
 const KTX            = lazy(() => import('./pages/KTX/index'));
-const KtxNhanh       = lazy(() => import('./pages/KTX/Nhanh'));
 const ChotTienKtx    = lazy(() => import('./pages/KTX/ChotTien'));
 const DuaDon         = lazy(() => import('./pages/DuaDon/index'));
 const CongTy         = lazy(() => import('./pages/CongTy/index'));
@@ -156,9 +155,8 @@ export default function App() {
             <Route path="/ktx" element={
               <RoleRoute allowedRoles={['admin']} allowKtx><KTX /></RoleRoute>
             } />
-            <Route path="/ktx/nhanh" element={
-              <RoleRoute allowedRoles={['admin']} allowKtx><KtxNhanh /></RoleRoute>
-            } />
+            {/* Trang nhanh đã gộp thành tab của /ktx: giữ link cũ */}
+            <Route path="/ktx/nhanh" element={<Navigate to="/ktx?tab=nhanh" replace />} />
             <Route path="/ktx/chot-tien" element={
               <RoleRoute allowedRoles={['admin']} allowKtx><ChotTienKtx /></RoleRoute>
             } />

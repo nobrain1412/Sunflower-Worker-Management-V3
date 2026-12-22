@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useKtxList, useTaoKtx, useCapNhatKtx, useXoaKtx, usePhongList, useTaoPhong, useCapNhatPhong, useXoaPhong, useGiuongList, useCapNhatGiuong, useXepGiuong, useTraPhong, useChuyenPhongKtx, useSuaNgayVaoKtx, useXoaThuePhong, useHoaDonList, useTaoHoaDon, useHoaDonThangTruoc, useUngVienXepPhong } from '../../hooks/useKtx';
 import { usePhongTroList, useTaoPhongTro, useCapNhatPhongTro, useXoaPhongTro, usePhongTroThue, useTraPhongTro, useChuyenPhongTro, useSuaNgayVaoPhongTro, useHoaDonPhongTro, useHoaDonThangTruocPhongTro, useTaoHoaDonPhongTro } from '../../hooks/usePhongTro';
 import { useAuth } from '../../context/AuthContext';
 import { isEmbeddableMapUrl, normalizeMapUrl } from '../../constants/mapUrl';
 import MediaUploader from '../../components/MediaUploader';
+import KtxNhanh from './Nhanh';
 
 function fmt(n) { return Number(n || 0).toLocaleString('vi-VN') + 'đ'; }
 function toMediaArray(v) {
@@ -969,7 +970,8 @@ function PhongDetail({ phong, ktxId, isAdmin }) {
 export default function KTX({ forcePhongTro = false }) {
   const { isAdmin, isQuanLy, user } = useAuth();
   const navigate = useNavigate();
-  const canUseKtx = isAdmin && !forcePhongTro;
+  // Người được cấp quyền KTX (không phải admin) cũng dùng được trang KTX, giống backend
+  const canUseKtx = (isAdmin || !!user?.quyen_ktx) && !forcePhongTro;
   const canUsePhongTro = isAdmin || isQuanLy || user?.vai_tro === 'vender';
   const coQuyenXem = canUseKtx || canUsePhongTro;
 
@@ -978,7 +980,14 @@ export default function KTX({ forcePhongTro = false }) {
   const xoaKtx = useXoaKtx();
   const xoaPhong = useXoaPhong(null);
 
-  const [moduleTab,    setModuleTab]    = useState(forcePhongTro ? 'phong_tro' : 'ktx');  // 'ktx' | 'phong_tro'
+  // Tab lưu trên URL (?tab=nhanh) để link cũ /ktx/nhanh và nút "Vào/ra nhanh" mở đúng tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabUrl = searchParams.get('tab');
+  const moduleTab = forcePhongTro ? 'phong_tro'
+    : (['ktx', 'nhanh', 'phong_tro'].includes(tabUrl) ? tabUrl : 'ktx');  // 'ktx' | 'nhanh' | 'phong_tro'
+  function setModuleTab(v) {
+    setSearchParams((sp) => { const n = new URLSearchParams(sp); n.set('tab', v); return n; }, { replace: true });
+  }
   const [selectedKtxId, setSelectedKtxId] = useState(null);
   const [selectedPhongId, setSelectedPhongId] = useState(null);
   const [addKtxModal, setAddKtxModal] = useState(false);
@@ -1075,7 +1084,7 @@ export default function KTX({ forcePhongTro = false }) {
     <div style={s.root}>
       {/* Module tabs: KTX vs Phòng trọ */}
       <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--border)' }}>
-        {[['ktx','🏠 Ký túc xá'],['phong_tro','🏘️ Phòng trọ']].map(([v, lb]) => (
+        {[['ktx','🏠 Ký túc xá'],['nhanh','⚡ Vào/ra nhanh'],...(canUsePhongTro ? [['phong_tro','🏘️ Phòng trọ']] : [])].map(([v, lb]) => (
           <button key={v}
             onClick={() => setModuleTab(v)}
             style={{
@@ -1090,11 +1099,12 @@ export default function KTX({ forcePhongTro = false }) {
         ))}
       </div>
 
-      {moduleTab === 'phong_tro' ? <PhongTroSection canDelete={isAdmin || isQuanLy} /> : (
+      {moduleTab === 'phong_tro' && canUsePhongTro ? <PhongTroSection canDelete={isAdmin || isQuanLy} />
+        : moduleTab === 'nhanh' ? <KtxNhanh nhung /> : (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Lối tắt: vào/ra nhanh, lịch đưa đi phỏng vấn, tiền chốt khi nghỉ */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn-primary" onClick={() => navigate('/ktx/nhanh')}>⚡ Vào/ra nhanh</button>
+        <button className="btn-primary" onClick={() => setModuleTab('nhanh')}>⚡ Vào/ra nhanh</button>
         <button className="btn-ghost" onClick={() => navigate('/dua-don')}>🚗 Đưa đi phỏng vấn</button>
         <button className="btn-ghost" onClick={() => navigate('/ktx/chot-tien')}>💰 Chốt tiền khi nghỉ</button>
       </div>

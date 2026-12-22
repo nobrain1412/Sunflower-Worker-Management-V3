@@ -58,6 +58,8 @@ jobs:
         run: node backend/scripts/test-thong-bao.js
       - name: Test bộ lọc vender / công ty của kế toán
         run: node backend/scripts/test-loc-ke-toan.js
+      - name: Test hồ sơ tạm KTX
+        run: node backend/scripts/test-ho-so-tam.js
 
   frontend:
     runs-on: ubuntu-latest
