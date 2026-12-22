@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from './ThemeToggle';
+import { useThongBaoChuaDoc } from '../hooks/useThongBao';
 
 const PAGE_TITLE = {
   '/quan-ly':   'Dashboard',
@@ -11,6 +12,8 @@ const PAGE_TITLE = {
   '/ktx':       'Ký túc xá',
   '/cong-ty':   'Công ty',
   '/bao-cao':   'Báo cáo',
+  '/thong-bao': 'Thông báo',
+  '/dong-phuc': 'Trả đồng phục',
 };
 
 // Placeholder ô tìm kiếm theo trang — search hoạt động trên trang đang mở
@@ -21,7 +24,8 @@ const SEARCH_PLACEHOLDER = {
 };
 
 export default function Topbar({ onMenuClick }) {
-  const { logout } = useAuth();
+  const { logout, isLoggedIn } = useAuth();
+  const chuaDoc = useThongBaoChuaDoc(!!isLoggedIn).data?.data?.chua_doc ?? 0;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const title = PAGE_TITLE[pathname] ?? 'WorkerOS';
@@ -91,13 +95,18 @@ export default function Topbar({ onMenuClick }) {
         {/* Đổi giao diện sáng/tối (chỉ áp cho khu vực quản lý) */}
         <ThemeToggle style={{ width: 34, height: 34 }} />
 
-        {/* Notification bell */}
-        <button style={s.iconBtn}>
+        {/* Chuông thông báo → hộp thư; chấm đỏ chỉ hiện khi có thông báo chưa đọc */}
+        <button
+          style={s.iconBtn}
+          onClick={() => navigate('/thong-bao')}
+          title={chuaDoc > 0 ? `${chuaDoc} thông báo chưa đọc` : 'Thông báo'}
+          aria-label="Thông báo"
+        >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
             <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
           </svg>
-          <span style={s.notifDot} />
+          {chuaDoc > 0 && <span style={s.notifDot} />}
         </button>
         <button className="topbar-mobile-logout" style={s.mobileLogoutBtn} onClick={handleLogout} title="Đăng xuất">
           Đăng xuất

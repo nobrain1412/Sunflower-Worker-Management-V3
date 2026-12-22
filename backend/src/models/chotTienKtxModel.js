@@ -119,6 +119,26 @@ async function chotTien(congNhanId, exec = db) {
   return r.rows[0];
 }
 
+/**
+ * Chốt tiền nhưng không bao giờ làm hỏng việc đang làm dở.
+ * Trong transaction, một câu SQL lỗi làm cả transaction bị huỷ và COMMIT sau đó
+ * lặng lẽ thành ROLLBACK (mất luôn việc trả phòng / báo nghỉ). Vì vậy bọc trong
+ * SAVEPOINT: lỗi chỉ huỷ phần chốt tiền, ghi log, người dùng bấm "Tính lại" sau.
+ */
+async function chotTienAnToan(congNhanId, exec = db) {
+  const trongTx = exec !== db;
+  if (trongTx) await exec.query('SAVEPOINT chot_tien_ktx');
+  try {
+    const r = await chotTien(congNhanId, exec);
+    if (trongTx) await exec.query('RELEASE SAVEPOINT chot_tien_ktx');
+    return r;
+  } catch (err) {
+    if (trongTx) await exec.query('ROLLBACK TO SAVEPOINT chot_tien_ktx');
+    console.warn(`[ktx] Không chốt được tiền KTX cho công nhân ${congNhanId}:`, err.message);
+    return null;
+  }
+}
+
 /** Sau khi lưu hoá đơn 1 phòng-tháng: tính lại các bản chốt có dính phòng đó. */
 async function tinhLaiTheoPhongThang(phongId, thang, nam, exec = db) {
   const ds = await exec.query(
@@ -150,4 +170,5 @@ async function theoCongNhan(congNhanId) {
   return r.rows;
 }
 
-module.exports = { tinhChotTien, chotTien, tinhLaiTheoPhongThang, danhSachThang, theoCongNhan };
+module.exports = {
+  chotTienAnToan, tinhChotTien, chotTien, tinhLaiTheoPhongThang, danhSachThang, theoCongNhan };

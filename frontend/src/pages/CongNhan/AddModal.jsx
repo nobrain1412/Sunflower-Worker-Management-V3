@@ -60,6 +60,9 @@ export default function AddCongNhanModal({ onClose }) {
   const [form, setForm]     = useState(() => ({ ...INIT }));
   const [errors, setErrors] = useState({});
   const [done, setDone]     = useState(false);
+  // Công nhân đã tạo xong nhưng xếp chỗ ở lỗi (vd giường vừa có người): không
+  // để form ở trạng thái "lưu lại" vì lưu lại sẽ báo trùng CCCD.
+  const [loiNoiO, setLoiNoiO] = useState(null);
   // Thông tin CN trùng CCCD (đã tồn tại) trả về từ backend để hỏi cách xử lý
   const [dup, setDup]       = useState(null);
   // Payload đã dựng ở lần submit trước — dùng cho bảng đối chiếu khi trùng CCCD
@@ -177,11 +180,30 @@ export default function AddCongNhanModal({ onClose }) {
       return;
     }
 
+    let created;
     try {
-      const created = await mutation.mutateAsync(payload);
-      // api interceptor trả thẳng body { success, data, message } → CN nằm ở created.data
-      const congNhanId = created?.data?.id;
-      const ngayVao = payload.ngay_vao_lam || new Date().toISOString().split('T')[0];
+      created = await mutation.mutateAsync(payload);
+    } catch (err) {
+      // Trùng CCCD: backend trả kèm thông tin CN cũ (đang làm ở đâu, đã nghỉ chưa)
+      // → hiển thị hộp xác nhận thay vì lỗi thường; CN đã nghỉ việc thì cho thêm lại.
+      const info = err.code === 'DUPLICATE_CCCD' ? err.details?.[0] : null;
+      if (info) {
+        setDup({ ...info, message: err.message });
+        setDupPayload(payload);
+        setErrors({});
+      } else {
+        setErrors({ submit: err.message || 'Có lỗi xảy ra' });
+      }
+      return;
+    }
+
+    // Công nhân đã được tạo. Từ đây lỗi xếp chỗ ở chỉ là cảnh báo, không bắt
+    // người dùng bấm lưu lại (sẽ báo trùng CCCD).
+    // api interceptor trả thẳng body { success, data, message } → CN nằm ở created.data
+    const congNhanId = created?.data?.id;
+    const ngayVao = payload.ngay_vao_lam || new Date().toISOString().split('T')[0];
+    let canhBao = null;
+    try {
       if (congNhanId && form.trang_thai_noi_o === 'ktx' && form.giuong_id) {
         await api.post(`/ktx/giuong/${parseInt(form.giuong_id, 10)}/xep`, {
           cong_nhan_id: congNhanId,
@@ -194,30 +216,27 @@ export default function AddCongNhanModal({ onClose }) {
           ngay_vao: ngayVao,
         });
       }
-      setDone(true);
     } catch (err) {
-      // Trùng CCCD: backend trả kèm thông tin CN cũ (đang làm ở đâu, đã nghỉ chưa)
-      // → hiển thị hộp xác nhận thay vì lỗi thường; CN đã nghỉ việc thì cho thêm lại.
-      const info = err.code === 'DUPLICATE_CCCD' ? err.details?.[0] : null;
-      if (info) {
-        setDup({ ...info, message: err.message });
-        setDupPayload(payload);
-        setErrors({});
-      } else {
-        setErrors({ submit: err.message || 'Có lỗi xảy ra' });
-      }
+      canhBao = err?.message || 'Không xếp được chỗ ở';
     }
+    setLoiNoiO(canhBao);
+    setDone(true);
   }
 
   if (done) return (
     <div style={o.overlay} onClick={onClose}>
       <div style={o.modal} onClick={(e) => e.stopPropagation()}>
         <div style={sc.root}>
-          <div style={sc.icon}>✅</div>
-          <div style={sc.title}>Thêm thành công!</div>
+          <div style={sc.icon}>{loiNoiO ? '⚠️' : '✅'}</div>
+          <div style={sc.title}>{loiNoiO ? 'Đã thêm, nhưng chưa xếp được chỗ ở' : 'Thêm thành công!'}</div>
           <div style={sc.sub}>Công nhân <b>{form.ho_ten}</b> đã được thêm vào hệ thống</div>
+          {loiNoiO && (
+            <div style={{ ...sc.sub, color: '#b45309', marginTop: 8 }}>
+              {loiNoiO}. Mở hồ sơ công nhân để chọn giường hoặc phòng khác, không cần thêm lại.
+            </div>
+          )}
           <div style={sc.actions}>
-            <button className="btn-ghost" onClick={() => { setForm({ ...INIT }); setDone(false); }}>Thêm tiếp</button>
+            <button className="btn-ghost" onClick={() => { setForm({ ...INIT }); setDone(false); setLoiNoiO(null); }}>Thêm tiếp</button>
             <button className="btn-primary" onClick={onClose}>Hoàn tất</button>
           </div>
         </div>

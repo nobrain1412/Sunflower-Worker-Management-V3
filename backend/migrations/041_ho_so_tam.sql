@@ -1,4 +1,4 @@
--- 038: Hồ sơ tạm cho người mới đến KTX chưa có trong hệ thống.
+-- 041: Hồ sơ tạm cho người mới đến KTX chưa có trong hệ thống.
 -- Chỉ cần họ tên và giường. Sau này khi người đó có hồ sơ thật thì "gán" hồ sơ tạm
 -- vào hồ sơ thật: các lượt ở KTX chuyển sang hồ sơ thật và hồ sơ tạm bị ẩn (xoá mềm).
 -- Hồ sơ tạm không hiện ở danh sách công nhân và các số liệu dashboard.

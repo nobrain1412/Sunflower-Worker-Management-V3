@@ -159,14 +159,19 @@ const CustomTooltip = ({ active, payload, label }) => {
 
 /* ---- Main Component — điều hướng theo role ---- */
 export default function Dashboard() {
-  const { isAdmin, isQuanLy } = useAuth();
+  const { isAdmin, isQuanLy, isKeToan } = useAuth();
   if (isAdmin)   return <AdminDashboard />;
+  // Kế toán xem cùng thống kê người vào với admin nhưng chỉ đọc: không có KTX,
+  // hoạt động hệ thống hay nút thêm công nhân.
+  if (isKeToan)  return <AdminDashboard chiXem />;
   if (isQuanLy)  return <QuanLyDashboard />;
   return <VenderDashboard />;
 }
 
-/* ---- Admin: toàn bộ thông tin hệ thống ---- */
-function AdminDashboard() {
+/* ---- Admin: toàn bộ thông tin hệ thống ----
+   chiXem = bản cho kế toán: chỉ phần thống kê người vào, không KTX / hoạt động / thêm CN,
+   không mở trang nhân viên (route đó chỉ admin vào được). */
+function AdminDashboard({ chiXem = false }) {
   const navigate = useNavigate();
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -229,10 +234,14 @@ function AdminDashboard() {
         ? `↑${(kpiData.cn_moi_thang_nay ?? 0) - (kpiData.cn_moi_thang_truoc ?? 0)} so tháng trước`
         : `↓${(kpiData.cn_moi_thang_truoc ?? 0) - (kpiData.cn_moi_thang_nay ?? 0)} so tháng trước`,
       color: 'var(--teal)', icon: 'new' },
-    { label: 'Công suất KTX',  value: `${kpiData.ktx_phan_tram ?? 0}%`,
-      sub: `${kpiData.ktx_dang_o ?? 0}/${kpiData.ktx_tong_giuong ?? 0} giường`,
-      color: 'var(--amber)', icon: 'home' },
+    chiXem
+      ? { label: 'Vào hôm nay', value: tongHomNay, sub: 'Toàn hệ thống',
+          color: 'var(--amber)', icon: 'new' }
+      : { label: 'Công suất KTX',  value: `${kpiData.ktx_phan_tram ?? 0}%`,
+          sub: `${kpiData.ktx_dang_o ?? 0}/${kpiData.ktx_tong_giuong ?? 0} giường`,
+          color: 'var(--amber)', icon: 'home' },
   ];
+  const moTrangNhanVien = (id) => { if (id && !chiXem) navigate(`/nhan-vien/${id}`); };
 
   // Donut: tỉ lệ phân bổ công nhân theo công ty. Có cả công ty đã ngừng hoạt động
   // (vẫn còn CN) và nhóm chưa phân công, nên tổng donut khớp "Tổng công nhân".
@@ -415,12 +424,12 @@ function AdminDashboard() {
                               <tr key={cn.id} style={s.tr} onClick={() => navigate(`/cong-nhan/${cn.id}`)}>
                                 <td style={s.td}><div style={{ ...s.cnName, color: 'var(--accent)' }}>{cn.ho_ten}</div></td>
                                 <td style={s.td}>
-                                  {cn.nguoi_tuyen_id ? (
-                                    <a onClick={(e) => { e.stopPropagation(); navigate(`/nhan-vien/${cn.nguoi_tuyen_id}`); }}
+                                  {cn.nguoi_tuyen_id && !chiXem ? (
+                                    <a onClick={(e) => { e.stopPropagation(); moTrangNhanVien(cn.nguoi_tuyen_id); }}
                                        style={{ ...s.tdSub, color: 'var(--accent)', cursor: 'pointer' }}>
                                       {cn.ten_nguoi_tuyen ?? '—'}
                                     </a>
-                                  ) : <span style={s.tdSub}>—</span>}
+                                  ) : <span style={s.tdSub}>{cn.ten_nguoi_tuyen ?? '—'}</span>}
                                 </td>
                                 <td style={s.td}><span className={`pill ${pill.cls}`}>{pill.label}</span></td>
                               </tr>
@@ -451,7 +460,7 @@ function AdminDashboard() {
                 <div style={{ padding: 14, fontSize: 12, color: 'var(--text3)' }}>Chưa có dữ liệu</div>
               ) : venderRowsPaged.map((v) => (
                 <div key={v.id ?? 'khong-nguoi-tuyen'} style={md.venderCard}
-                  onClick={() => v.id && navigate(`/nhan-vien/${v.id}`)}>
+                  onClick={() => moTrangNhanVien(v.id)}>
                   <div style={md.cnTitle}>{tenVenderHienThi(v)}</div>
                   <div style={md.venderMeta}>
                     <span>Tổng CN: <b>{Number(v.so_luong_cn || 0)}</b></span>
@@ -473,10 +482,10 @@ function AdminDashboard() {
                 {venderRows.length === 0 ? (
                   <tr><td colSpan={3} style={{ ...s.td, color: 'var(--text3)', textAlign: 'center', padding: 20 }}>Chưa có dữ liệu</td></tr>
                 ) : venderRowsPaged.map((v) => (
-                  <tr key={v.id ?? 'khong-nguoi-tuyen'} style={s.tr}
-                    onClick={() => v.id && navigate(`/nhan-vien/${v.id}`)}>
+                  <tr key={v.id ?? 'khong-nguoi-tuyen'} style={{ ...s.tr, ...(chiXem ? { cursor: 'default' } : {}) }}
+                    onClick={() => moTrangNhanVien(v.id)}>
                     <td style={s.td}>
-                      <div style={{ ...s.cnName, color: v.id ? 'var(--accent)' : 'var(--text3)' }}>{tenVenderHienThi(v)}</div>
+                      <div style={{ ...s.cnName, color: v.id && !chiXem ? 'var(--accent)' : v.id ? 'var(--text1)' : 'var(--text3)' }}>{tenVenderHienThi(v)}</div>
                     </td>
                     <td style={s.td}><span style={{ ...s.tdSub, fontFamily: "'JetBrains Mono', monospace", fontWeight: 600 }}>{Number(v.so_luong_cn || 0)}</span></td>
                     <td style={s.td}>
@@ -512,6 +521,7 @@ function AdminDashboard() {
         <div style={{ ...s.card, flex: 1, minWidth: 320 }}>
           <TodoWidget />
         </div>
+        {!chiXem && (<>
         <div style={{ ...s.card, flex: 1, minWidth: 220 }}>
           <div style={s.cardHeader}>
             <div style={s.cardTitle}>Hoạt động gần đây</div>
@@ -565,8 +575,10 @@ function AdminDashboard() {
             ))}
           </div>
         </div>
+        </>)}
       </div>
 
+      {!chiXem && (<>
       {/* FAB mobile */}
       <button style={s.fab} onClick={() => setShowAddSheet(true)} className="fab-mobile">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -599,6 +611,7 @@ function AdminDashboard() {
 
       {/* Modal thêm CN thủ công */}
       {showAddModal && <AddCongNhanModal onClose={() => setShowAddModal(false)} />}
+      </>)}
     </div>
   );
 }

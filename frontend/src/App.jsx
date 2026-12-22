@@ -37,6 +37,8 @@ const BaoCao         = lazy(() => import('./pages/BaoCao/index'));
 const NhanSu         = lazy(() => import('./pages/NhanSu/index'));
 const NhanVienDetail = lazy(() => import('./pages/NhanSu/Detail'));
 const CongTacVienDetail = lazy(() => import('./pages/NhanSu/CongTacVienDetail'));
+const ThongBao        = lazy(() => import('./pages/ThongBao/index'));
+const DongPhuc       = lazy(() => import('./pages/DongPhuc/index'));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -179,6 +181,12 @@ export default function App() {
             } />
             <Route path="/bao-cao" element={
               <RoleRoute allowedRoles={['admin','quan_ly','ke_toan']}><BaoCao /></RoleRoute>
+            } />
+
+            {/* Thông báo: mọi tài khoản đã đăng nhập. Trả đồng phục: chỉ admin */}
+            <Route path="/thong-bao" element={<PrivateRoute><ThongBao /></PrivateRoute>} />
+            <Route path="/dong-phuc" element={
+              <RoleRoute allowedRoles={['admin']}><DongPhuc /></RoleRoute>
             } />
 
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -15,6 +15,108 @@ const VAO_THANG_NAY = `date_trunc('month', ${NGAY_VAO}) = date_trunc('month', CU
 // Trần số dòng cho danh sách "CN vào hôm nay" — ngày import hàng loạt có thể rất nhiều.
 const GIOI_HAN_CN_HOM_NAY = 200;
 
+// ---- Các query thống kê người vào — dùng chung cho dashboard admin và kế toán ----
+// Hai dashboard phải đếm cùng một tập CN, nên SQL chỉ viết một lần ở đây.
+
+const qKpiNguoiVao = () => db.query(`
+  SELECT
+    COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam)                                          AS tong_cong_nhan,
+    COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND cn.trang_thai = 'dang_lam')           AS dang_lam,
+    COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY})                       AS cn_moi_hom_nay,
+    COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_THANG_NAY})                     AS cn_moi_thang_nay,
+    COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
+                      AND date_trunc('month', ${NGAY_VAO}) = date_trunc('month', CURRENT_DATE - INTERVAL '1 month')) AS cn_moi_thang_truoc
+  FROM cong_nhan cn
+`);
+
+// CN theo từng công ty. Gồm cả công ty đã tắt mà vẫn còn công nhân — số CN của họ
+// vẫn nằm trong "Tổng công nhân", nếu lọc ct.active = TRUE thì donut và ô thống kê
+// sẽ hụt so với KPI.
+const qCnTheoCongTy = () => db.query(`
+  SELECT ct.id, ct.ten_cong_ty, ct.active,
+         COUNT(cn.id)                                            AS so_luong_cn,
+         COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})              AS vao_hom_nay,
+         COUNT(cn.id) FILTER (WHERE ${VAO_THANG_NAY})            AS vao_thang_nay
+  FROM cong_ty ct
+  LEFT JOIN cong_nhan cn ON cn.cong_ty_id = ct.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
+  WHERE ct.active = TRUE OR cn.id IS NOT NULL
+  GROUP BY ct.id, ct.ten_cong_ty, ct.active
+  ORDER BY ct.ten_cong_ty
+`);
+
+// CN theo từng người tuyển. Không lọc theo vai_tro/active của user: CN do cộng tác
+// viên hoặc do tài khoản đã khoá tuyển vẫn phải được đếm.
+const qCnTheoVender = () => db.query(`
+  SELECT u.id, u.ho_ten, u.active,
+         COUNT(cn.id)                                       AS so_luong_cn,
+         COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})         AS moi_hom_nay
+  FROM users u
+  LEFT JOIN cong_nhan cn ON cn.nguoi_tuyen_id = u.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
+  WHERE (u.active = TRUE AND u.vai_tro IN ('vender','quan_ly','admin','cong_tac_vien'))
+     OR cn.id IS NOT NULL
+  GROUP BY u.id, u.ho_ten, u.active
+  ORDER BY so_luong_cn DESC
+  LIMIT 50
+`);
+
+// Danh sách CN vào hôm nay. Trước đây widget lọc client-side từ "10 CN mới nhất"
+// nên không bao giờ hiện quá 10 người.
+const qCnVaoHomNay = () => db.query(`
+  SELECT cn.id, cn.ho_ten, cn.trang_thai, cn.ngay_vao_lam, cn.created_at, cn.cong_ty_id,
+         cn.nguoi_tuyen_id,
+         ct.ten_cong_ty,
+         u.ho_ten AS ten_nguoi_tuyen
+  FROM cong_nhan cn
+  LEFT JOIN cong_ty ct ON ct.id = cn.cong_ty_id
+  LEFT JOIN users   u  ON u.id  = cn.nguoi_tuyen_id
+  WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY}
+  ORDER BY ct.ten_cong_ty NULLS LAST, cn.ho_ten
+  LIMIT ${GIOI_HAN_CN_HOM_NAY}
+`);
+
+// CN chưa gán công ty / chưa rõ người tuyển — hai nhóm bị mọi widget bỏ sót
+const qKhongGan = () => db.query(`
+  SELECT
+    COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL)                          AS cpc_tong,
+    COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL AND ${VAO_HOM_NAY})       AS cpc_hom_nay,
+    COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL AND ${VAO_THANG_NAY})     AS cpc_thang_nay,
+    COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL)                      AS knt_tong,
+    COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL AND ${VAO_HOM_NAY})   AS knt_hom_nay
+  FROM cong_nhan cn
+  WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
+`);
+
+const num = (v) => parseInt(v, 10) || 0;
+
+// Gom kết quả 5 query trên thành phần "thống kê người vào" của response.
+function thongKeNguoiVao(kpiRow, cnTheoCongTy, cnTheoVender, cnVaoHomNay, khongGanRow) {
+  const k = kpiRow.rows[0];
+  const ng = khongGanRow.rows[0];
+  return {
+    kpi: {
+      tong_cong_nhan:     num(k.tong_cong_nhan),
+      dang_lam:           num(k.dang_lam),
+      cn_moi_hom_nay:     num(k.cn_moi_hom_nay),
+      cn_moi_thang_nay:   num(k.cn_moi_thang_nay),
+      cn_moi_thang_truoc: num(k.cn_moi_thang_truoc),
+    },
+    cn_theo_cong_ty: cnTheoCongTy.rows,
+    cn_theo_vender:  cnTheoVender.rows,
+    cn_vao_hom_nay:  cnVaoHomNay.rows,
+    // Danh sách trên bị cắt ở GIOI_HAN_CN_HOM_NAY → FE cần biết tổng thật để chú thích
+    cn_vao_hom_nay_gioi_han: GIOI_HAN_CN_HOM_NAY,
+    chua_phan_cong: {
+      so_luong_cn:   num(ng.cpc_tong),
+      vao_hom_nay:   num(ng.cpc_hom_nay),
+      vao_thang_nay: num(ng.cpc_thang_nay),
+    },
+    khong_nguoi_tuyen: {
+      so_luong_cn: num(ng.knt_tong),
+      moi_hom_nay: num(ng.knt_hom_nay),
+    },
+  };
+}
+
 // Dashboard admin: tổng quan toàn hệ thống
 const getAdminDashboard = asyncWrapper(async (req, res) => {
   const [
@@ -27,17 +129,7 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
     hoatDong,
     phongKtx,
   ] = await Promise.all([
-    // KPI tổng hợp công nhân
-    db.query(`
-      SELECT
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam)                                          AS tong_cong_nhan,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND cn.trang_thai = 'dang_lam')           AS dang_lam,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY})                       AS cn_moi_hom_nay,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_THANG_NAY})                     AS cn_moi_thang_nay,
-        COUNT(*) FILTER (WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
-                          AND date_trunc('month', ${NGAY_VAO}) = date_trunc('month', CURRENT_DATE - INTERVAL '1 month')) AS cn_moi_thang_truoc
-      FROM cong_nhan cn
-    `),
+    qKpiNguoiVao(),
     // Sức chứa & lấp đầy KTX
     db.query(`
       SELECT
@@ -46,59 +138,10 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
            JOIN ky_tuc_xa k ON k.id = p.ktx_id AND k.active = TRUE)                AS tong_giuong,
         (SELECT COUNT(*) FROM thue_phong WHERE ngay_ra IS NULL)                    AS dang_o
     `),
-    // CN theo từng công ty. Gồm cả công ty đã tắt mà vẫn còn công nhân — số CN của họ
-    // vẫn nằm trong "Tổng công nhân", nếu lọc ct.active = TRUE thì donut và ô thống kê
-    // sẽ hụt so với KPI.
-    db.query(`
-      SELECT ct.id, ct.ten_cong_ty, ct.active,
-             COUNT(cn.id)                                            AS so_luong_cn,
-             COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})              AS vao_hom_nay,
-             COUNT(cn.id) FILTER (WHERE ${VAO_THANG_NAY})            AS vao_thang_nay
-      FROM cong_ty ct
-      LEFT JOIN cong_nhan cn ON cn.cong_ty_id = ct.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
-      WHERE ct.active = TRUE OR cn.id IS NOT NULL
-      GROUP BY ct.id, ct.ten_cong_ty, ct.active
-      ORDER BY ct.ten_cong_ty
-    `),
-    // CN theo từng người tuyển. Không lọc theo vai_tro/active của user: CN do cộng tác
-    // viên hoặc do tài khoản đã khoá tuyển vẫn phải được đếm.
-    db.query(`
-      SELECT u.id, u.ho_ten, u.active,
-             COUNT(cn.id)                                       AS so_luong_cn,
-             COUNT(cn.id) FILTER (WHERE ${VAO_HOM_NAY})         AS moi_hom_nay
-      FROM users u
-      LEFT JOIN cong_nhan cn ON cn.nguoi_tuyen_id = u.id AND cn.deleted_at IS NULL AND NOT cn.ho_so_tam
-      WHERE (u.active = TRUE AND u.vai_tro IN ('vender','quan_ly','admin','cong_tac_vien'))
-         OR cn.id IS NOT NULL
-      GROUP BY u.id, u.ho_ten, u.active
-      ORDER BY so_luong_cn DESC
-      LIMIT 50
-    `),
-    // Danh sách CN vào hôm nay. Trước đây widget lọc client-side từ "10 CN mới nhất"
-    // nên không bao giờ hiện quá 10 người.
-    db.query(`
-      SELECT cn.id, cn.ho_ten, cn.trang_thai, cn.ngay_vao_lam, cn.created_at, cn.cong_ty_id,
-             cn.nguoi_tuyen_id,
-             ct.ten_cong_ty,
-             u.ho_ten AS ten_nguoi_tuyen
-      FROM cong_nhan cn
-      LEFT JOIN cong_ty ct ON ct.id = cn.cong_ty_id
-      LEFT JOIN users   u  ON u.id  = cn.nguoi_tuyen_id
-      WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam AND ${VAO_HOM_NAY}
-      ORDER BY ct.ten_cong_ty NULLS LAST, cn.ho_ten
-      LIMIT ${GIOI_HAN_CN_HOM_NAY}
-    `),
-    // CN chưa gán công ty / chưa rõ người tuyển — hai nhóm bị mọi widget bỏ sót
-    db.query(`
-      SELECT
-        COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL)                          AS cpc_tong,
-        COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL AND ${VAO_HOM_NAY})       AS cpc_hom_nay,
-        COUNT(*) FILTER (WHERE cn.cong_ty_id IS NULL AND ${VAO_THANG_NAY})     AS cpc_thang_nay,
-        COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL)                      AS knt_tong,
-        COUNT(*) FILTER (WHERE cn.nguoi_tuyen_id IS NULL AND ${VAO_HOM_NAY})   AS knt_hom_nay
-      FROM cong_nhan cn
-      WHERE cn.deleted_at IS NULL AND NOT cn.ho_so_tam
-    `),
+    qCnTheoCongTy(),
+    qCnTheoVender(),
+    qCnVaoHomNay(),
+    qKhongGan(),
     // Hoạt động gần đây (gộp CN mới + giao dịch + xếp giường)
     db.query(`
       SELECT * FROM (
@@ -141,41 +184,35 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
     `),
   ]);
 
-  const k = kpiRow.rows[0];
+  const tk = thongKeNguoiVao(kpiRow, cnTheoCongTy, cnTheoVender, cnVaoHomNay, khongGanRow);
   const ktx = ktxRow.rows[0];
-  const ng = khongGanRow.rows[0];
-  const tongGiuong = parseInt(ktx.tong_giuong, 10) || 0;
-  const dangO      = parseInt(ktx.dang_o, 10) || 0;
-  const num = (v) => parseInt(v, 10) || 0;
+  const tongGiuong = num(ktx.tong_giuong);
+  const dangO      = num(ktx.dang_o);
 
   sendSuccess(res, {
+    ...tk,
     kpi: {
-      tong_cong_nhan:    parseInt(k.tong_cong_nhan, 10),
-      dang_lam:          parseInt(k.dang_lam, 10),
-      cn_moi_hom_nay:    parseInt(k.cn_moi_hom_nay, 10),
-      cn_moi_thang_nay:  parseInt(k.cn_moi_thang_nay, 10),
-      cn_moi_thang_truoc:parseInt(k.cn_moi_thang_truoc, 10),
+      ...tk.kpi,
       ktx_tong_giuong:   tongGiuong,
       ktx_dang_o:        dangO,
       ktx_phan_tram:     tongGiuong > 0 ? Math.round((dangO / tongGiuong) * 100) : 0,
     },
-    cn_theo_cong_ty: cnTheoCongTy.rows,
-    cn_theo_vender:  cnTheoVender.rows,
-    cn_vao_hom_nay:  cnVaoHomNay.rows,
-    // Danh sách trên bị cắt ở GIOI_HAN_CN_HOM_NAY → FE cần biết tổng thật để chú thích
-    cn_vao_hom_nay_gioi_han: GIOI_HAN_CN_HOM_NAY,
-    chua_phan_cong: {
-      so_luong_cn:   num(ng.cpc_tong),
-      vao_hom_nay:   num(ng.cpc_hom_nay),
-      vao_thang_nay: num(ng.cpc_thang_nay),
-    },
-    khong_nguoi_tuyen: {
-      so_luong_cn: num(ng.knt_tong),
-      moi_hom_nay: num(ng.knt_hom_nay),
-    },
     hoat_dong:       hoatDong.rows,
     phong_ktx:       phongKtx.rows,
   });
+});
+
+// Dashboard kế toán: chỉ xem thống kê người vào của toàn hệ thống (cùng số với admin),
+// không có KTX, hoạt động gần đây hay thao tác thêm/sửa.
+const getKeToanDashboard = asyncWrapper(async (req, res) => {
+  const rows = await Promise.all([
+    qKpiNguoiVao(),
+    qCnTheoCongTy(),
+    qCnTheoVender(),
+    qCnVaoHomNay(),
+    qKhongGan(),
+  ]);
+  sendSuccess(res, thongKeNguoiVao(...rows));
 });
 
 // Dashboard quan lý: dữ liệu theo công ty được chọn
@@ -283,4 +320,4 @@ const getVenderDashboard = asyncWrapper(async (req, res) => {
   });
 });
 
-module.exports = { getAdminDashboard, getQuanLyDashboard, getVenderDashboard };
+module.exports = { getAdminDashboard, getKeToanDashboard, getQuanLyDashboard, getVenderDashboard };

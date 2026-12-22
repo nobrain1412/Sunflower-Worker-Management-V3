@@ -463,19 +463,14 @@ async function traPhong(thuephongId, ngayRa) {
     );
     await dongBoTrangThaiNoiO(rec.cong_nhan_id, client);
     // Rời KTX → chốt luôn tiền KTX của tháng đó (không chặn trả phòng nếu lỗi)
-    let chotTien = null;
-    try {
-      chotTien = await chotTienKtxModel.chotTien(rec.cong_nhan_id, client);
-    } catch (err) {
-      console.warn(`[ktx] Không chốt được tiền KTX khi trả phòng ${thuephongId}:`, err.message);
-    }
+    const chotTien = await chotTienKtxModel.chotTienAnToan(rec.cong_nhan_id, client);
     return { ...result.rows[0], chot_tien: chotTien };
   });
 }
 
-// Công nhân nghỉ việc / bị xoá: đóng lượt ở KTX đang mở để giường được giải phóng
-// và họ thôi bị chia tiền điện nước. Ngày ra = ngày nghỉ việc (hoặc hôm nay nếu
-// chưa có), không sớm hơn ngày vào.
+// Công nhân nghỉ việc / bị xoá: đóng mọi lượt ở đang mở (KTX và phòng trọ) để
+// giường, phòng được giải phóng và họ thôi bị chia tiền điện nước.
+// Ngày ra = ngày nghỉ việc (hoặc hôm nay nếu chưa có), không sớm hơn ngày vào.
 // @param ids  mảng id công nhân
 // @param ngayRa 'YYYY-MM-DD' | null — null thì lấy ngay_nghi_viec của từng người
 async function dongLuotOKtxKhiNghi(ids, ngayRa = null, exec = db) {
@@ -490,18 +485,25 @@ async function dongLuotOKtxKhiNghi(ids, ngayRa = null, exec = db) {
       RETURNING tp.*`,
     [ids, ngayRa],
   );
-  const daDong = [...new Set(result.rows.map((r) => r.cong_nhan_id))];
+  const tro = await exec.query(
+    `UPDATE thue_phong_tro tpt
+        SET ngay_ra = GREATEST(tpt.ngay_vao, COALESCE($2::date, cn.ngay_nghi_viec, CURRENT_DATE))
+       FROM cong_nhan cn
+      WHERE cn.id = tpt.cong_nhan_id
+        AND tpt.cong_nhan_id = ANY($1::int[])
+        AND tpt.ngay_ra IS NULL
+      RETURNING tpt.cong_nhan_id`,
+    [ids, ngayRa],
+  );
+  const roiKtx = [...new Set(result.rows.map((r) => r.cong_nhan_id))];
+  const daDong = [...new Set([...roiKtx, ...tro.rows.map((r) => r.cong_nhan_id)])];
   for (const id of daDong) {
     await dongBoTrangThaiNoiO(id, exec);
   }
-  // Chốt tiền KTX tháng nghỉ cho từng người vừa trả phòng. Lỗi khi chốt tiền
-  // không được chặn việc báo nghỉ: ghi log, người dùng bấm "Tính lại" sau.
-  for (const id of daDong) {
-    try {
-      await chotTienKtxModel.chotTien(id, exec);
-    } catch (err) {
-      console.warn(`[ktx] Không chốt được tiền KTX cho công nhân ${id}:`, err.message);
-    }
+  // Chốt tiền KTX tháng nghỉ cho từng người vừa trả giường KTX. Lỗi khi chốt
+  // tiền không được chặn việc báo nghỉ: ghi log, người dùng bấm "Tính lại" sau.
+  for (const id of roiKtx) {
+    await chotTienKtxModel.chotTienAnToan(id, exec);
   }
   return result.rows;
 }
@@ -881,7 +883,7 @@ module.exports = {
   xepGiuong, traPhong, chuyenPhong, findThuephongByCongNhan, findUngVienXepPhong,
   dongLuotOKtxKhiNghi, timNhanh, giuongTrong, xepGiuongTrongGiaoDich, dongBoTrangThaiNoiO,
   suaNgayVaoThuePhong, xoaThuePhong,
+  khoaVaKiemTraGiuong, doiLoiTrungThuePhong, loiKtx,
   findHoaDonByPhong, findHoaDonThang, findSoThangTruoc, createHoaDon,
   findHoaDonKtxReport,
-  loiKtx, doiLoiTrungThuePhong,
 };
