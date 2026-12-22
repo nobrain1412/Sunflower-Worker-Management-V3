@@ -19,6 +19,7 @@ const usersRoutes     = require('./routes/users');
 const ktxRoutes       = require('./routes/ktx');
 const phongTroRoutes  = require('./routes/phongTro');
 const taiChinhRoutes  = require('./routes/taiChinh');
+const taiChinhAiRoutes = require('./routes/taiChinhAi');
 const ocrRoutes       = require('./routes/ocr');
 const uploadRoutes    = require('./routes/upload');
 const chamCongRoutes  = require('./routes/chamCong');
@@ -111,6 +112,8 @@ app.use('/api/dua-don',   duaDonRoutes);
 app.use('/api/noi-o',     noiORoutes);
 app.use('/api/thong-bao', thongBaoRoutes);
 app.use('/api/dong-phuc', dongPhucRoutes);
+// Nhập bằng AI — phải đặt TRƯỚC taiChinhRoutes vì path overlap (/api/tai-chinh/ai)
+app.use('/api/tai-chinh/ai', taiChinhAiRoutes);
 app.use('/api/tai-chinh', taiChinhRoutes);
 app.use('/api/ocr',       ocrRoutes);
 app.use('/api/upload',    uploadRoutes);

@@ -60,6 +60,8 @@ jobs:
         run: node backend/scripts/test-loc-ke-toan.js
       - name: Test hồ sơ tạm KTX
         run: node backend/scripts/test-ho-so-tam.js
+      - name: Test sổ tài chính + nhập bằng AI (Gemini giả lập)
+        run: node backend/scripts/test-tai-chinh.js
 
   frontend:
     runs-on: ubuntu-latest

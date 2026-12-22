@@ -8,8 +8,8 @@
  *     từng user. User chỉ sửa/xoá được danh mục của chính mình.
  *   - Vender chỉ tạo được khoản 'tam_ung' và chỉ với CN do mình tuyển.
  *
- * Vì là sổ cá nhân, route chặn cong_tac_vien (đã bị blockVender) — các role còn lại
- * đều được vào sổ của mình. Riêng ke_toan: không tham gia ghi sổ tài chính cá nhân.
+ * Vì là sổ cá nhân: admin, quan_ly, vender, cong_tac_vien có sổ riêng.
+ * Riêng ke_toan: không tham gia ghi sổ tài chính cá nhân.
  */
 const { Router } = require('express');
 const { z } = require('zod');
@@ -18,6 +18,7 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const asyncWrapper   = require('../utils/asyncWrapper');
 const { sendSuccess, sendCreated, sendForbidden } = require('../utils/response');
 const model = require('../models/taiChinhModel');
+const { homNayVN } = require('../utils/gioVN');
 
 const router = Router();
 
@@ -143,8 +144,10 @@ router.get('/tong-theo-thang', asyncWrapper(async (req, res) => {
 }));
 
 router.get('/tong-thang', asyncWrapper(async (req, res) => {
-  const thang = toPositiveInt(req.query.thang || String(new Date().getMonth() + 1), 'Tháng');
-  const nam   = toPositiveInt(req.query.nam   || String(new Date().getFullYear()),  'Năm');
+  // Mặc định tháng hiện tại theo giờ VN (server chạy UTC)
+  const [namVN, thangVN] = homNayVN().split('-');
+  const thang = toPositiveInt(req.query.thang || thangVN, 'Tháng');
+  const nam   = toPositiveInt(req.query.nam   || namVN,   'Năm');
   if (thang < 1 || thang > 12) {
     const e = new Error('Tháng không hợp lệ');
     e.statusCode = 400;
@@ -171,50 +174,27 @@ router.post('/',
   asyncWrapper(async (req, res) => {
     const { vai_tro, id: userId } = req.user;
 
-    // Phân quyền cho khoản tạm ứng theo CN cụ thể:
+    // Phân quyền khi gắn giao dịch vào 1 CN (mọi loại, không chỉ tạm ứng):
     // - vender / cong_tac_vien : chỉ CN mình tuyển
-    // - quan_ly                : chỉ CN thuộc công ty mình quản lý
-    // - admin                  : không giới hạn
-    if (req.validatedBody.loai === 'tam_ung' && req.validatedBody.cong_nhan_id) {
-      const db = require('../utils/db');
-      const cnId = req.validatedBody.cong_nhan_id;
-
-      if (vai_tro === 'vender' || vai_tro === 'cong_tac_vien') {
-        const check = await db.query(
-          `SELECT id FROM cong_nhan WHERE id = $1 AND nguoi_tuyen_id = $2 AND deleted_at IS NULL`,
-          [cnId, userId],
-        );
-        if (!check.rows.length) {
-          const e = new Error('Bạn chỉ được cho ứng công nhân do mình tuyển');
-          e.statusCode = 403; throw e;
-        }
-      } else if (vai_tro === 'quan_ly') {
-        // Quản lý được cho ứng CN thuộc công ty mình quản lý HOẶC do chính mình tuyển
-        // (khớp với scopeByRole: quan_ly = { cong_ty ids } ∪ CN mình tuyển).
-        const check = await db.query(
-          `SELECT cn.id FROM cong_nhan cn
-            WHERE cn.id = $1 AND cn.deleted_at IS NULL
-              AND (
-                cn.nguoi_tuyen_id = $2
-                OR EXISTS (
-                  SELECT 1 FROM quan_ly_cong_ty qlct
-                   WHERE qlct.cong_ty_id = cn.cong_ty_id AND qlct.user_id = $2
-                )
-              )`,
-          [cnId, userId],
-        );
-        if (!check.rows.length) {
-          const e = new Error('Bạn chỉ được cho ứng công nhân thuộc công ty mình quản lý hoặc do mình tuyển');
-          e.statusCode = 403; throw e;
-        }
-      }
+    // - quan_ly                : CN thuộc công ty mình quản lý hoặc do mình tuyển
+    // - admin                  : mọi CN còn hồ sơ
+    const cnId = req.validatedBody.cong_nhan_id;
+    if (cnId && !(await model.coQuyenVoiCongNhan(cnId, req.user))) {
+      const e = new Error(vai_tro === 'quan_ly'
+        ? 'Bạn chỉ được ghi khoản cho công nhân thuộc công ty mình quản lý hoặc do mình tuyển'
+        : vai_tro === 'admin' ? 'Không tìm thấy công nhân' : 'Bạn chỉ được ghi khoản cho công nhân do mình tuyển');
+      e.statusCode = vai_tro === 'admin' ? 404 : 403; throw e;
     }
 
-    // Vender / CTV chỉ được tạo khoản tạm ứng (không các loại khác)
-    if ((vai_tro === 'vender' || vai_tro === 'cong_tac_vien')
-        && req.validatedBody.loai !== 'tam_ung') {
-      const e = new Error('Bạn chỉ được tạo khoản tạm ứng');
-      e.statusCode = 403; throw e;
+    // Vender / CTV chỉ được ghi tiền ứng cho CN mình tuyển:
+    // 'tam_ung' (cũ) hoặc 'chi' gắn CN (nút Chuyển khoản ở hồ sơ CN).
+    if (vai_tro === 'vender' || vai_tro === 'cong_tac_vien') {
+      const { loai } = req.validatedBody;
+      const hopLe = loai === 'tam_ung' || (loai === 'chi' && cnId);
+      if (!hopLe) {
+        const e = new Error('Bạn chỉ được ghi khoản tạm ứng cho công nhân do mình tuyển');
+        e.statusCode = 403; throw e;
+      }
     }
 
     // Nếu user chỉ định danh_muc_id, danh mục đó phải là của chính họ hoặc danh mục hệ thống

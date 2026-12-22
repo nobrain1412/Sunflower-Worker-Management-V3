@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useGiaoDichList, useTongThang, useTaoGiaoDich, useXoaGiaoDich, useDanhMuc, useTaoDanhMuc, useCapNhatDanhMuc, useCapNhatHoanTien, useGiamSatChi } from '../../hooks/useTaiChinh';
 import { useTongTheoThang } from '../../hooks/useDashboard';
 import { useAuth } from '../../context/AuthContext';
 import { useAssignableUsers } from '../../hooks/useUsers';
 import useIsMobile from '../../hooks/useIsMobile';
+import { homNayVN } from '../../utils/ngayVN';
 
 // Mới: chỉ còn 3 nhóm chính. Phân loại nhỏ chuyển sang `danh_muc_id`.
 const LOAI_MAIN = ['thu', 'chi', 'tieu'];
@@ -109,7 +110,7 @@ function AddGiaoDichModal({ onClose, isVender }) {
   const ganOptions = (userList ?? []).filter((u) => u.id !== user?.id);
   const now = new Date();
   const [form, setForm] = useState({
-    loai: isVender ? 'tam_ung' : 'thu', so_tien: '', ngay: now.toISOString().split('T')[0],
+    loai: isVender ? 'tam_ung' : 'thu', so_tien: '', ngay: homNayVN(),
     ghi_chu: '', danh_muc_id: '', nguoi_nhan_id: '',
   });
   const [err, setErr] = useState('');
@@ -343,7 +344,8 @@ function GiamSatChiPanel({ list, loading, thang, nam }) {
 
 export default function TaiChinh() {
   const { user, isAdmin } = useAuth();
-  const isVender = user?.vai_tro === 'vender';
+  // CTV cũng chỉ ghi tạm ứng như vender
+  const isVender = user?.vai_tro === 'vender' || user?.vai_tro === 'cong_tac_vien';
   const now = new Date();
   const [tab,           setTab]           = useState('giao-dich');
   // Bộ lọc cho tab "Chi nhân viên" (admin giám sát khoản chi của kế toán & nhân viên)
@@ -543,6 +545,9 @@ export default function TaiChinh() {
                     </select>
                   )}
                 </>
+              )}
+              {tab !== 'giam-sat' && !isVender && (
+                <Link to="/tai-chinh/nhanh" className="btn-ghost" style={{ padding: '6px 12px', fontSize: 12, textDecoration: 'none' }}>⚡ Ghi nhanh</Link>
               )}
               {tab !== 'giam-sat' && (
                 <button className="btn-primary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => setAddModal(true)}>+ Thêm</button>
