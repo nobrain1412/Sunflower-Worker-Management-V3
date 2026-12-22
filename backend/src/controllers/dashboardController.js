@@ -156,6 +156,8 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
                g.loai AS sub
         FROM giao_dich_tai_chinh g
         LEFT JOIN cong_nhan cn ON cn.id = g.cong_nhan_id
+        -- Sổ tài chính là sổ riêng: chỉ hiện giao dịch của chính admin đang xem
+        WHERE g.created_by = $1
         UNION ALL
         SELECT 'thue_phong', tp.id,
                COALESCE(cn.ho_ten, '—') AS title,
@@ -168,7 +170,7 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
         JOIN ky_tuc_xa k ON k.id = p.ktx_id
         LEFT JOIN cong_nhan cn ON cn.id = tp.cong_nhan_id
       ) act ORDER BY ts DESC LIMIT 10
-    `),
+    `, [req.user.id]),
     // Phòng KTX (cho widget sơ đồ phòng)
     db.query(`
       SELECT p.id, p.ten_phong, p.suc_chua, k.ten AS ktx_ten,

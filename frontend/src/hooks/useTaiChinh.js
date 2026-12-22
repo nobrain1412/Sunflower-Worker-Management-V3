@@ -99,3 +99,21 @@ export function useCapNhatHoanTien() {
     },
   });
 }
+
+// ─── NHẬP BẰNG AI (giọng nói / câu gõ) ─────────────────────
+// Server có GEMINI_API_KEY thì bat = true; không có thì ẩn nút micro.
+export function useAiTrangThai(enabled = true) {
+  return useQuery({
+    queryKey: ['tai-chinh', 'ai', 'trang-thai'],
+    queryFn:  () => api.get('/tai-chinh/ai/trang-thai'),
+    staleTime: 10 * 60_000,
+    enabled,
+  });
+}
+
+// Chỉ trả bản nháp để người dùng xem lại — không lưu.
+export function usePhanTichCau() {
+  return useMutation({
+    mutationFn: (cau) => api.post('/tai-chinh/ai/phan-tich', { cau }),
+  });
+}

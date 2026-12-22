@@ -8,6 +8,26 @@
   "theme_color": "#4f7cff",
   "lang": "vi",
   "icons": [
-    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ghi chi tiêu",
+      "short_name": "Ghi chi tiêu",
+      "description": "Mở thẳng màn ghi nhanh Thu / Chi / Tiêu",
+      "url": "/tai-chinh/nhanh",
+      "icons": [
+        {
+          "src": "/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }

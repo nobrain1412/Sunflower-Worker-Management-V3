@@ -28,6 +28,7 @@ const BuVanTay       = lazy(() => import('./pages/ChamCong/BuVanTay'));
 const BuVanTayIn     = lazy(() => import('./pages/ChamCong/BuVanTayIn'));
 const XuatBangCong   = lazy(() => import('./pages/ChamCong/XuatBangCong'));
 const TaiChinh       = lazy(() => import('./pages/TaiChinh/index'));
+const NhapNhanh      = lazy(() => import('./pages/TaiChinh/NhapNhanh'));
 const KTX            = lazy(() => import('./pages/KTX/index'));
 const ChotTienKtx    = lazy(() => import('./pages/KTX/ChotTien'));
 const DuaDon         = lazy(() => import('./pages/DuaDon/index'));
@@ -143,9 +144,13 @@ export default function App() {
               <RoleRoute allowedRoles={['admin','quan_ly','vender']}><BulkReview /></RoleRoute>
             } />
 
-            {/* Tài chính: sổ cá nhân — chỉ admin/quan_ly/vender, ke_toan không có sổ */}
+            {/* Tài chính: sổ cá nhân — admin/quan_ly/vender/CTV, ke_toan không có sổ */}
             <Route path="/tai-chinh" element={
-              <RoleRoute allowedRoles={['admin','quan_ly','vender']}><TaiChinh /></RoleRoute>
+              <RoleRoute allowedRoles={['admin','quan_ly','vender','cong_tac_vien']}><TaiChinh /></RoleRoute>
+            } />
+            {/* Ghi nhanh (lối tắt màn hình chính) — sổ đủ Thu/Chi/Tiêu */}
+            <Route path="/tai-chinh/nhanh" element={
+              <RoleRoute allowedRoles={['admin','quan_ly']}><NhapNhanh /></RoleRoute>
             } />
             <Route path="/phong-tro" element={
               <RoleRoute allowedRoles={['admin','quan_ly','vender']}><KTX forcePhongTro /></RoleRoute>

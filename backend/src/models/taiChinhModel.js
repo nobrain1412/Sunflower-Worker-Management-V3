@@ -2,6 +2,7 @@
  * Tài chính model — giao_dich_tai_chinh, danh_muc_giao_dich
  */
 const db = require('../utils/db');
+const { homNayVN } = require('../utils/gioVN');
 
 // Tương thích cả với schema cũ (luong/thuong/...) lẫn schema mới (thu/chi/tieu).
 const LOAI_CHI = ['chi','khau_tru','tam_ung','tien_phong_ktx','bao_hiem','dong_phuc','phat_nghi','khac'];
@@ -186,7 +187,7 @@ function insertGiaoDich(executor, data) {
         nguoi_nhan_id, lien_ket_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
     [data.cong_nhan_id ?? null, data.danh_muc_id ?? null, data.loai,
-     data.so_tien, data.ngay, data.ghi_chu ?? null, data.created_by ?? null,
+     data.so_tien, data.ngay ?? homNayVN(), data.ghi_chu ?? null, data.created_by ?? null,
      data.nguoi_nhan_id ?? null, data.lien_ket_id ?? null],
   );
 }
@@ -219,6 +220,8 @@ async function createWithMirror(chiData, mirrorData) {
 // da_hoan_tien = đã hoàn đủ; sync sang khoản thu mirror (nếu khoản chi được gán user khác)
 // để người nhận thấy tiến độ hoàn — nhưng chỉ chủ khoản chi mới sửa được (check ở route).
 async function capNhatHoanTien(id, soTienDaHoan) {
+  // Ngày hoàn theo giờ VN (server Railway chạy UTC → CURRENT_DATE lệch trước 7h sáng)
+  const homNay = homNayVN();
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -226,11 +229,11 @@ async function capNhatHoanTien(id, soTienDaHoan) {
       `UPDATE giao_dich_tai_chinh
        SET so_tien_da_hoan = $1,
            da_hoan_tien = ($1 >= so_tien),
-           ngay_hoan = CASE WHEN $1 > 0 THEN CURRENT_DATE ELSE NULL END
+           ngay_hoan = CASE WHEN $1 > 0 THEN $4::date ELSE NULL END
        WHERE id = $2
          AND loai = ANY($3::text[])
        RETURNING *`,
-      [soTienDaHoan, id, LOAI_CHI],
+      [soTienDaHoan, id, LOAI_CHI, homNay],
     );
     const row = result.rows[0] || null;
     if (row) {
@@ -238,9 +241,9 @@ async function capNhatHoanTien(id, soTienDaHoan) {
         `UPDATE giao_dich_tai_chinh
          SET so_tien_da_hoan = $1,
              da_hoan_tien = ($1 >= so_tien),
-             ngay_hoan = CASE WHEN $1 > 0 THEN CURRENT_DATE ELSE NULL END
+             ngay_hoan = CASE WHEN $1 > 0 THEN $3::date ELSE NULL END
          WHERE lien_ket_id = $2`,
-        [soTienDaHoan, id],
+        [soTienDaHoan, id, homNay],
       );
     }
     await client.query('COMMIT');
@@ -260,10 +263,10 @@ async function tongTheoThang(soThang = 5, userId) {
   const result = await db.query(
     `WITH thang_series AS (
        SELECT generate_series(
-         date_trunc('month', NOW()) - ($1::int - 1) * INTERVAL '1 month',
-         date_trunc('month', NOW()),
+         $5::date - ($1::int - 1) * INTERVAL '1 month',
+         $5::date,
          INTERVAL '1 month'
-       ) AS m
+       )::date AS m
      )
      SELECT
        EXTRACT(MONTH FROM ts.m)::int AS thang,
@@ -273,23 +276,26 @@ async function tongTheoThang(soThang = 5, userId) {
        COALESCE(SUM(CASE WHEN g.loai = 'tieu'          THEN g.so_tien                      ELSE 0 END), 0) AS tieu
      FROM thang_series ts
      LEFT JOIN giao_dich_tai_chinh g
-       ON date_trunc('month', g.ngay) = ts.m
+       ON g.ngay >= ts.m AND g.ngay < (ts.m + INTERVAL '1 month')::date
        AND g.created_by = $4
      GROUP BY ts.m
      ORDER BY ts.m`,
-    [soThang, LOAI_THU, LOAI_CHI, userId],
+    // Tháng hiện tại tính theo giờ VN
+    [soThang, LOAI_THU, LOAI_CHI, userId, `${homNayVN().slice(0, 7)}-01`],
   );
   return result.rows;
 }
 
-// Tổng đã ứng (tam_ung) còn nợ của 1 công nhân
+// Tổng đã ứng còn nợ của 1 công nhân.
+// Gồm 'tam_ung' (cũ) và 'chi' gắn CN (nút Chuyển khoản ở hồ sơ CN ghi loại 'chi').
+// 'tieu' không tính vì là khoản không lấy lại.
 async function tinhTongDaUng(congNhanId) {
   const result = await db.query(
     `SELECT
        COALESCE(SUM(so_tien - so_tien_da_hoan), 0) AS con_no,
        COALESCE(SUM(so_tien),                   0) AS tong_ung
      FROM giao_dich_tai_chinh
-     WHERE cong_nhan_id = $1 AND loai = 'tam_ung'`,
+     WHERE cong_nhan_id = $1 AND loai IN ('tam_ung', 'chi')`,
     [congNhanId],
   );
   return result.rows[0];
@@ -313,6 +319,37 @@ async function tinhTongThang(thang, nam, userId) {
   return result.rows[0];
 }
 
+// User có được gắn giao dịch vào CN này không (theo phạm vi vai trò):
+// - admin                 : mọi CN
+// - vender / cong_tac_vien: CN mình tuyển
+// - quan_ly               : CN thuộc công ty mình quản lý hoặc do mình tuyển
+// - vai trò khác          : không
+async function coQuyenVoiCongNhan(congNhanId, user) {
+  if (user.vai_tro === 'admin') {
+    const r = await db.query(`SELECT 1 FROM cong_nhan WHERE id = $1 AND deleted_at IS NULL`, [congNhanId]);
+    return r.rows.length > 0;
+  }
+  if (user.vai_tro === 'vender' || user.vai_tro === 'cong_tac_vien') {
+    const r = await db.query(
+      `SELECT 1 FROM cong_nhan WHERE id = $1 AND nguoi_tuyen_id = $2 AND deleted_at IS NULL`,
+      [congNhanId, user.id],
+    );
+    return r.rows.length > 0;
+  }
+  if (user.vai_tro === 'quan_ly') {
+    const r = await db.query(
+      `SELECT 1 FROM cong_nhan cn
+        WHERE cn.id = $1 AND cn.deleted_at IS NULL
+          AND (cn.nguoi_tuyen_id = $2
+               OR EXISTS (SELECT 1 FROM quan_ly_cong_ty q
+                           WHERE q.cong_ty_id = cn.cong_ty_id AND q.user_id = $2))`,
+      [congNhanId, user.id],
+    );
+    return r.rows.length > 0;
+  }
+  return false;
+}
+
 async function deleteOne(id) {
   const result = await db.query(
     `DELETE FROM giao_dich_tai_chinh WHERE id = $1 RETURNING id`,
@@ -324,6 +361,6 @@ async function deleteOne(id) {
 module.exports = {
   findAllDanhMuc, findDanhMucById, createDanhMuc, updateDanhMuc, deleteDanhMuc,
   findAll, findGiamSatChi, findById, create, createWithMirror, capNhatHoanTien, deleteOne,
-  tinhTongThang, tongTheoThang, tinhTongDaUng,
+  tinhTongThang, tongTheoThang, tinhTongDaUng, coQuyenVoiCongNhan,
   LOAI_CHI, LOAI_THU,
 };

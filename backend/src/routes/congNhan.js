@@ -277,19 +277,12 @@ router.get('/:id/noi-o', asyncWrapper(async (req, res) => {
 
 router.get('/:id/tong-ung', asyncWrapper(async (req, res) => {
   const id = toPositiveInt(req.params.id, 'ID công nhân');
-  // Chỉ admin hoặc người tuyển CN mới xem được tổng tạm ứng
-  if (req.user.vai_tro !== 'admin') {
-    const db = require('../utils/db');
-    const check = await db.query(
-      `SELECT 1 FROM cong_nhan WHERE id = $1 AND nguoi_tuyen_id = $2 AND deleted_at IS NULL`,
-      [id, req.user.id],
-    );
-    if (!check.rows.length) {
-      // Không cho phép → trả 0 (FE không cần xử lý 403 phức tạp)
-      return sendSuccess(res, { tong_ung: 0, con_no: 0 });
-    }
-  }
+  // Admin, người tuyển CN, hoặc quản lý của công ty CN mới xem được tổng tạm ứng
   const taiChinhModel = require('../models/taiChinhModel');
+  if (req.user.vai_tro !== 'admin' && !(await taiChinhModel.coQuyenVoiCongNhan(id, req.user))) {
+    // Không cho phép → trả 0 (FE không cần xử lý 403 phức tạp)
+    return sendSuccess(res, { tong_ung: 0, con_no: 0 });
+  }
   const data = await taiChinhModel.tinhTongDaUng(id);
   sendSuccess(res, data);
 }));

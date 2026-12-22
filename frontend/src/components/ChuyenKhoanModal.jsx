@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTaoGiaoDich, useDanhMuc } from '../hooks/useTaiChinh';
 import { NGAN_HANG_LIST, findNganHang, buildQRUrl } from '../constants/nganHang';
+import { useAuth } from '../context/AuthContext';
+import { homNayVN } from '../utils/ngayVN';
 
 // Multi-step modal: Bước 1 chọn loại + nhập tiền → Bước 2 QR + xác nhận ghi lại
 export default function ChuyenKhoanModal({ cn, onClose }) {
@@ -10,7 +12,10 @@ export default function ChuyenKhoanModal({ cn, onClose }) {
   const { data: dmRes } = useDanhMuc();
   const dmList = dmRes?.data ?? [];
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = homNayVN();
+  const { user } = useAuth();
+  // Vender/CTV chỉ được ghi tiền ứng (loại Chi) cho CN mình tuyển
+  const chiDuocChi = user?.vai_tro === 'vender' || user?.vai_tro === 'cong_tac_vien';
   const [buoc, setBuoc]   = useState(1);
   const [toast, setToast] = useState('');
   const [showBankMenu, setShowBankMenu] = useState(false);
@@ -120,8 +125,8 @@ export default function ChuyenKhoanModal({ cn, onClose }) {
                 <label className="form-label">Loại *</label>
                 <select className="form-input" name="loai" value={form.loai} onChange={handleChange}>
                   <option value="chi">Chi — khoản chi</option>
-                  <option value="tieu">Tiêu — chi tiêu</option>
-                  <option value="thu">Thu — thu tiền lại</option>
+                  {!chiDuocChi && <option value="tieu">Tiêu — chi tiêu</option>}
+                  {!chiDuocChi && <option value="thu">Thu — thu tiền lại</option>}
                 </select>
               </div>
               <div style={f.col}>
