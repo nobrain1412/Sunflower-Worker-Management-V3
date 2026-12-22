@@ -127,7 +127,8 @@ router.post('/commit',
 
     sendSuccess(res, result,
       `${result.is_insert ? 'Đã thêm' : 'Đã ghi đè'} bảng vân tay T${ky.thang}/${ky.nam}: `
-      + `${result.so_dong} dòng, ${result.so_cong_nhan} công nhân`);
+      + `${result.so_dong} dòng, ${result.so_cong_nhan} công nhân`
+      + (result.thong_bao?.so_nguoi_nhan ? ` · đã báo ${result.thong_bao.so_nguoi_nhan} vendor/quản lý` : ''));
   }),
 );
 

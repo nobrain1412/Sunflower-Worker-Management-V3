@@ -3,6 +3,7 @@ const ktxModel = require('../models/ktxModel');
 const congTyModel = require('../models/congTyModel');
 const userModel = require('../models/userModel');
 const hoatDongLog = require('../models/hoatDongLogModel');
+const thongBaoService = require('./thongBaoService');
 const { sanitizeForRole, sanitizeListForRole } = require('../utils/sanitizeCongNhan');
 
 // Trạng thái "đã đi làm" bắt buộc phải gán công ty (đợi việc / chờ duyệt thì không).
@@ -525,6 +526,8 @@ async function capNhat(id, data, actorUserId = null, scope = null) {
         // eslint-disable-next-line no-console
         console.warn('Đóng lượt ở KTX khi nghỉ việc thất bại:', e.message);
       }
+      // Báo vendor + quản lý của công nhân (chạy nền, không chặn phản hồi)
+      thongBaoService.baoNghiViecNen([id], actorUserId);
     }
   }
 

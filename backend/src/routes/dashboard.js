@@ -10,6 +10,7 @@ router.use(authenticate, scopeByRole);
 router.get('/', (req, res) => {
   const { vai_tro } = req.user;
   if (vai_tro === 'admin')    return ctrl.getAdminDashboard(req, res);
+  if (vai_tro === 'ke_toan')  return ctrl.getKeToanDashboard(req, res);
   if (vai_tro === 'quan_ly')  return ctrl.getQuanLyDashboard(req, res);
   return ctrl.getVenderDashboard(req, res);
 });

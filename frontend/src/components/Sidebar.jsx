@@ -150,6 +150,25 @@ const NAV = [
       </svg>
     ),
   },
+  {
+    to: '/thong-bao', label: 'Thông báo',
+    roles: ['admin','quan_ly','vender','ke_toan','cong_tac_vien'],
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+      </svg>
+    ),
+  },
+  {
+    to: '/dong-phuc', label: 'Trả đồng phục',
+    roles: ['admin'],
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M8 3l-5 4 3 3 2-1v12h8V9l2 1 3-3-5-4a4 4 0 0 1-8 0z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+      </svg>
+    ),
+  },
 ];
 
 const ROLE_LABELS = {
