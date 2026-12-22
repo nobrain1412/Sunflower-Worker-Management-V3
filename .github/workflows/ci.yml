@@ -52,6 +52,8 @@ jobs:
         run: node backend/scripts/test-dashboard-ke-toan.js
       - name: Test tính tiền KTX
         run: node backend/scripts/test-tinh-tien-ktx.js
+      - name: Test luồng chỗ ở (KTX, phòng trọ, báo nghỉ) trên DB CI
+        run: node backend/scripts/test-noi-o.js
       - name: Test thông báo vendor / quản lý
         run: node backend/scripts/test-thong-bao.js
       - name: Test bộ lọc vender / công ty của kế toán
