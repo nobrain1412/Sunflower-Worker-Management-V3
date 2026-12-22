@@ -48,6 +48,8 @@ jobs:
         run: npm run migrate --prefix backend
       - name: Nạp app (bắt lỗi require / thiếu module)
         run: node -e "require('./backend/src/app'); console.log('app loaded'); process.exit(0)"
+      - name: Test thống kê người vào cho kế toán
+        run: node backend/scripts/test-dashboard-ke-toan.js
       - name: Test tính tiền KTX
         run: node backend/scripts/test-tinh-tien-ktx.js
       - name: Test thông báo vendor / quản lý
