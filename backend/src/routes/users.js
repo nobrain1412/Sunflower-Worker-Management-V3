@@ -24,8 +24,9 @@ function toPositiveInt(value, fieldName) {
 
 router.use(authenticate);
 
-// GET /api/users/venders — danh sách user có thể tuyển CN
-router.get('/venders', requireRole('admin', 'quan_ly'), asyncWrapper(async (_req, res) => {
+// GET /api/users/venders — danh sách user có thể tuyển CN.
+// Kế toán cần danh sách này để lọc DS công nhân / chấm công theo vender.
+router.get('/venders', requireRole('admin', 'quan_ly', 'ke_toan'), asyncWrapper(async (_req, res) => {
   const result = await db.query(
     `SELECT id, ho_ten, vai_tro, ma_vender
      FROM users

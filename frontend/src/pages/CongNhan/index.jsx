@@ -217,8 +217,11 @@ function DoiPhongVanSection() {
 export default function CongNhan() {
   const navigate = useNavigate();
   const [urlParams, setUrlParams] = useSearchParams();
-  const { isAdmin, isQuanLy } = useAuth();
+  const { isAdmin, isQuanLy, isKeToan } = useAuth();
   const canFilterAll = isAdmin || isQuanLy;
+  // Kế toán xem được toàn bộ CN (scope 'all' ở backend) nên cũng cần lọc theo
+  // công ty + vender. Lọc "Trạng thái phòng" vẫn chỉ admin/quản lý.
+  const canFilterCongTyVender = canFilterAll || isKeToan;
   const xoaCN = useXoaCongNhan();
 
   async function handleXoa(cn, e) {
@@ -310,7 +313,7 @@ export default function CongNhan() {
     sort: sortBy, order: sortOrder,
   });
 
-  const venders   = useVenders().data?.data ?? [];
+  const venders   = useVenders(canFilterCongTyVender).data?.data ?? [];
   const congTyArr = useCongTyList().data?.data ?? [];
   // Bộ phận lọc theo đúng công ty đang chọn (bỏ '__empty__' vì đó không phải id thật)
   const boPhanArr = useBoPhanList(congTyId && congTyId !== EMPTY ? congTyId : undefined).data?.data ?? [];
@@ -601,13 +604,16 @@ export default function CongNhan() {
           </div>
 
           {canFilterAll && (
+            <div style={bs.field}>
+              <label className="form-label">Trạng thái phòng</label>
+              <select className="form-input" value={trangThaiNoiO} onChange={(e) => { setTrangThaiNoiO(e.target.value); setPage(1); }}>
+                {NOI_O_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+          )}
+
+          {canFilterCongTyVender && (
             <>
-              <div style={bs.field}>
-                <label className="form-label">Trạng thái phòng</label>
-                <select className="form-input" value={trangThaiNoiO} onChange={(e) => { setTrangThaiNoiO(e.target.value); setPage(1); }}>
-                  {NOI_O_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
               <div style={bs.branchGroup}>
                 <div style={bs.field}>
                   <label className="form-label">Công ty</label>
