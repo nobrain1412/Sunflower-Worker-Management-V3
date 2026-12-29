@@ -18,6 +18,18 @@ export function useThemDuaDon() {
   });
 }
 
+// Người mới chưa có trong hệ thống: tạo hồ sơ tạm và thêm vào danh sách ngày đã chọn
+export function useThemNguoiMoiDuaDon() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data) => api.post('/dua-don/nguoi-tam', data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['dua-don'] });
+      qc.invalidateQueries({ queryKey: ['ktx'] });
+    },
+  });
+}
+
 export function useCapNhatDuaDon() {
   const qc = useQueryClient();
   return useMutation({

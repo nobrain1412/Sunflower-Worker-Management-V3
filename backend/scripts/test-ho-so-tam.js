@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const db = require('../src/utils/db');
 const ktxModel = require('../src/models/ktxModel');
-const { themNguoiTam, ganHoSoTam } = require('../src/models/hoSoTamModel');
+const { themNguoiTam, themNguoiTamDuaDon, ganHoSoTam } = require('../src/models/hoSoTamModel');
 
 if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || '')) {
   console.error('Chỉ chạy trên DB local/CI.');
@@ -104,6 +104,38 @@ const luot = (id) => q(`SELECT * FROM thue_phong WHERE cong_nhan_id = $1 ORDER B
     assert.equal((await q(`SELECT 1 FROM chot_tien_ktx WHERE cong_nhan_id = $1`, [that])).length, 1);
     assert.equal(iso((await luot(that))[0].ngay_ra), '2026-12-10');
     assert.equal((await ho(that)).trang_thai_noi_o, 'chua_co_phong');
+  });
+
+  await ok('thêm người mới từ Đưa đón: hồ sơ tạm chưa có phòng, có trong danh sách ngày đã chọn', async () => {
+    const r = await themNguoiTamDuaDon({ hoTen: 'Người mới F', soDienThoai: '0987654321', ngay: '2026-12-30' });
+    const h = await ho(r.cong_nhan_id);
+    assert.equal(h.ho_so_tam, true);
+    assert.equal(h.trang_thai, 'doi_viec');
+    assert.equal(h.trang_thai_noi_o, 'chua_co_phong');
+    assert.equal(h.so_dien_thoai, '0987654321');
+    assert.equal((await luot(r.cong_nhan_id)).length, 0);
+    const nhac = await q(`SELECT * FROM nhac_dua_don WHERE cong_nhan_id = $1`, [r.cong_nhan_id]);
+    assert.equal(nhac.length, 1);
+    assert.equal(iso(nhac[0].ngay), '2026-12-30');
+    assert.equal(nhac[0].trang_thai, 'cho');
+  });
+
+  await ok('hồ sơ tạm từ Đưa đón hiện trong danh sách xếp phòng, xếp được và gán được vào hồ sơ thật', async () => {
+    const t = (await q(`SELECT id FROM cong_nhan WHERE ho_ten = 'Người mới F'`))[0].id;
+    const ds = await ktxModel.findUngVienXepPhong({ search: 'Người mới F' });
+    assert.ok(ds.some((x) => x.id === t && x.ho_so_tam === true));
+    await ktxModel.xepPhong(t, phong2, '2026-12-30');
+    const that = await cn('Phạm Văn F', 'moi_vao');
+    await ganHoSoTam(t, that);
+    assert.equal((await luot(that)).length, 1);
+    assert.equal((await q(`SELECT 1 FROM nhac_dua_don WHERE cong_nhan_id = $1`, [that])).length >= 1, true);
+    assert.ok((await ho(t)).deleted_at);
+  });
+
+  await ok('người đợi việc có hồ sơ thật vẫn không vào danh sách xếp phòng (giữ như cũ)', async () => {
+    const id = await cn('Đợi Việc G', 'doi_viec');
+    const ds = await ktxModel.findUngVienXepPhong({ search: 'Đợi Việc G' });
+    assert.ok(!ds.some((x) => x.id === id));
   });
 
   console.log(`\n${n} test hồ sơ tạm đều đạt`);

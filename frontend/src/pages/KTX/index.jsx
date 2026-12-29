@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useKtxList, useTaoKtx, useCapNhatKtx, useXoaKtx, usePhongList, useTaoPhong, useCapNhatPhong, useXoaPhong, useNguoiOPhong, useXepPhong, useTraPhong, useChuyenPhongKtx, useSuaNgayVaoKtx, useXoaThuePhong, useHoaDonList, useTaoHoaDon, useHoaDonThangTruoc, useUngVienXepPhong } from '../../hooks/useKtx';
+import { useKtxList, useTaoKtx, useCapNhatKtx, useXoaKtx, usePhongList, useTaoPhong, useCapNhatPhong, useXoaPhong, useNguoiOPhong, useXepPhong, useThemNguoiTamVaoPhong, useTraPhong, useChuyenPhongKtx, useSuaNgayVaoKtx, useXoaThuePhong, useHoaDonList, useTaoHoaDon, useHoaDonThangTruoc, useUngVienXepPhong } from '../../hooks/useKtx';
 import { usePhongTroList, useTaoPhongTro, useCapNhatPhongTro, useXoaPhongTro, usePhongTroThue, useTraPhongTro, useChuyenPhongTro, useSuaNgayVaoPhongTro, useHoaDonPhongTro, useHoaDonThangTruocPhongTro, useTaoHoaDonPhongTro } from '../../hooks/usePhongTro';
 import { useAuth } from '../../context/AuthContext';
 import { isEmbeddableMapUrl, normalizeMapUrl } from '../../constants/mapUrl';
@@ -210,18 +210,47 @@ function EditPhongModal({ phong, ktxId, onClose }) {
 }
 
 // ─── Modal xếp người vào phòng ────────────────────────────
+// Gợi ý điền sẵn họ tên từ ô tìm (bỏ qua khi đang gõ số CCCD/SĐT)
+function goiYTenTuTimKiem(q) {
+  const t = (q || '').trim();
+  return t.length >= 2 && !/^[\d\s.+-]+$/.test(t) ? t : '';
+}
+
 function XepPhongModal({ phong, onClose }) {
   const xep = useXepPhong(phong.id);
+  const themMoi = useThemNguoiTamVaoPhong(phong.id);
   const [search, setSearch] = useState('');
   const { data: ungVienRes } = useUngVienXepPhong(search);
   const cnList = ungVienRes?.data ?? [];
   const [congNhanId, setCongNhanId] = useState('');
-  const [ngayVao, setNgayVao] = useState(new Date().toISOString().split('T')[0]);
+  // Người mới chưa có trong hệ thống: nhập tên (+ SĐT) thay vì chọn trong danh sách
+  const [nguoiMoi, setNguoiMoi] = useState(false);
+  const [tenMoi, setTenMoi] = useState('');
+  const [sdtMoi, setSdtMoi] = useState('');
+  // Ngày theo giờ Việt Nam (toISOString là UTC, trước 7h sáng sẽ ra hôm qua)
+  const [ngayVao, setNgayVao] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
   const [err, setErr] = useState('');
+  const dangLuu = xep.isPending || themMoi.isPending;
+
+  function moNguoiMoi() {
+    setNguoiMoi(true);
+    setCongNhanId('');
+    setTenMoi(goiYTenTuTimKiem(search));
+    setErr('');
+  }
 
   async function handle() {
     setErr('');
-    if (!congNhanId) { setErr('Vui lòng chọn công nhân'); return; }
+    if (nguoiMoi) {
+      const hoTen = tenMoi.trim();
+      if (hoTen.length < 2) { setErr('Nhập họ tên (ít nhất 2 ký tự)'); return; }
+      try {
+        await themMoi.mutateAsync({ ho_ten: hoTen, so_dien_thoai: sdtMoi.trim() || null, ngay_vao: ngayVao });
+        onClose();
+      } catch (e) { setErr(e?.message ?? 'Lỗi'); }
+      return;
+    }
+    if (!congNhanId) { setErr('Vui lòng chọn công nhân, hoặc bấm “+ Người mới”'); return; }
     try {
       await xep.mutateAsync({ cong_nhan_id: parseInt(congNhanId, 10), ngay_vao: ngayVao });
       onClose();
@@ -233,45 +262,62 @@ function XepPhongModal({ phong, onClose }) {
       <div style={M.modal}>
         <div style={M.title}>Xếp người vào phòng {phong.ten_phong}</div>
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 10 }}>Phòng đang có {phong.so_dang_o ?? 0} người.</div>
-        <div style={{ marginBottom: 10 }}>
-          <label className="form-label">Tìm công nhân chưa có chỗ ở *</label>
-          <input
-            className="form-input"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nhập tên, CCCD, SĐT..."
-          />
-          <div style={{ marginTop: 8, maxHeight: 180, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
-            {cnList.length === 0 ? (
-              <div style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text3)' }}>Không có công nhân phù hợp để xếp phòng</div>
-            ) : cnList.map((cn) => {
-              const active = String(cn.id) === String(congNhanId);
-              return (
-                <button
-                  key={cn.id}
-                  type="button"
-                  onClick={() => setCongNhanId(String(cn.id))}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    background: active ? 'rgba(79,124,255,0.12)' : 'transparent',
-                    border: 'none',
-                    borderBottom: '1px solid var(--border)',
-                    padding: '8px 10px',
-                    cursor: 'pointer',
-                    color: 'var(--text1)',
-                    fontFamily: "'Be Vietnam Pro', sans-serif",
-                  }}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 600 }}>{cn.ho_ten}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text3)' }}>
-                    {cn.ten_cong_ty ? `${cn.ten_cong_ty} · ` : ''}{cn.cccd ?? 'Không CCCD'} · {cn.so_dien_thoai ?? 'Không SĐT'}
-                  </div>
-                </button>
-              );
-            })}
+        {nguoiMoi ? (
+          <div style={{ marginBottom: 10 }}>
+            <label className="form-label">Người mới chưa có trong hệ thống</label>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <input className="form-input" autoFocus placeholder="Họ tên *" value={tenMoi} onChange={(e) => setTenMoi(e.target.value)} />
+              <input className="form-input" inputMode="tel" placeholder="Số điện thoại (không bắt buộc)" value={sdtMoi} onChange={(e) => setSdtMoi(e.target.value)} />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6 }}>
+              Lưu thành hồ sơ tạm và có tên trong danh sách đưa đi phỏng vấn. Khi người này có hồ sơ thật, vào tab Vào/ra nhanh, tìm tên rồi bấm “Gán vào hồ sơ”.
+            </div>
+            <button type="button" className="btn-ghost" style={{ marginTop: 8 }} onClick={() => setNguoiMoi(false)}>← Chọn người đã có hồ sơ</button>
           </div>
-        </div>
+        ) : (
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <label className="form-label" style={{ marginBottom: 0 }}>Tìm công nhân chưa có chỗ ở *</label>
+              <button type="button" className="btn-primary" style={{ whiteSpace: 'nowrap' }} onClick={moNguoiMoi}>+ Người mới</button>
+            </div>
+            <input
+              className="form-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nhập tên, CCCD, SĐT..."
+            />
+            <div style={{ marginTop: 8, maxHeight: 180, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+              {cnList.length === 0 ? (
+                <div style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text3)' }}>Không thấy ai phù hợp. Người chưa có trong hệ thống thì bấm “+ Người mới”.</div>
+              ) : cnList.map((cn) => {
+                const active = String(cn.id) === String(congNhanId);
+                return (
+                  <button
+                    key={cn.id}
+                    type="button"
+                    onClick={() => setCongNhanId(String(cn.id))}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      background: active ? 'rgba(79,124,255,0.12)' : 'transparent',
+                      border: 'none',
+                      borderBottom: '1px solid var(--border)',
+                      padding: '8px 10px',
+                      cursor: 'pointer',
+                      color: 'var(--text1)',
+                      fontFamily: "'Be Vietnam Pro', sans-serif",
+                    }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>{cn.ho_ten}{cn.ho_so_tam && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--amber)' }}>Hồ sơ tạm</span>}</div>
+                    <div style={{ fontSize: 10, color: 'var(--text3)' }}>
+                      {cn.ten_cong_ty ? `${cn.ten_cong_ty} · ` : ''}{cn.cccd ?? 'Không CCCD'} · {cn.so_dien_thoai ?? 'Không SĐT'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div style={{ marginBottom: 10 }}>
           <label className="form-label">Ngày vào</label>
           <input className="form-input" type="date" value={ngayVao} onChange={(e) => setNgayVao(e.target.value)} />
@@ -279,7 +325,7 @@ function XepPhongModal({ phong, onClose }) {
         {err && <div style={M.err}>{err}</div>}
         <div style={M.actions}>
           <button className="btn-ghost" onClick={onClose}>Hủy</button>
-          <button className="btn-primary" onClick={handle} disabled={xep.isPending}>{xep.isPending ? 'Đang xếp...' : 'Xác nhận'}</button>
+          <button className="btn-primary" onClick={handle} disabled={dangLuu}>{dangLuu ? 'Đang xếp...' : (nguoiMoi ? 'Thêm và xếp phòng' : 'Xác nhận')}</button>
         </div>
       </div>
     </div>

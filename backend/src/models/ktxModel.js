@@ -464,7 +464,8 @@ async function findUngVienXepPhong({ search, limit = 100 }) {
   const params = [];
   const conditions = [
     `cn.deleted_at IS NULL`,
-    `cn.trang_thai IN ('dang_lam', 'moi_vao')`,
+    // Hồ sơ tạm (thêm từ Đưa đón, trạng thái đợi việc) cũng xếp phòng được
+    `(cn.trang_thai IN ('dang_lam', 'moi_vao') OR cn.ho_so_tam)`,
     `cn.trang_thai_noi_o = 'chua_co_phong'`,
     `NOT EXISTS (
       SELECT 1 FROM thue_phong tp
@@ -488,7 +489,7 @@ async function findUngVienXepPhong({ search, limit = 100 }) {
   params.push(Math.min(Math.max(Number(limit) || 100, 1), 200));
   const result = await db.query(
     `SELECT cn.id, cn.ho_ten, cn.cccd, cn.so_dien_thoai, cn.trang_thai,
-            cn.trang_thai_noi_o, ct.ten_cong_ty
+            cn.trang_thai_noi_o, cn.ho_so_tam, ct.ten_cong_ty
      FROM cong_nhan cn
      LEFT JOIN cong_ty ct ON ct.id = cn.cong_ty_id
      WHERE ${conditions.join(' AND ')}

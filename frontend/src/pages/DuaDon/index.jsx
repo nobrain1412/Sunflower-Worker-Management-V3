@@ -2,7 +2,7 @@
 // Mỗi sáng máy chủ gửi thông báo lên điện thoại: ai, ở phòng nào, phỏng vấn công ty nào.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDuaDonList, useThemDuaDon, useCapNhatDuaDon, usePushTrangThai, useGuiThu, useGuiNgay } from '../../hooks/useDuaDon';
+import { useDuaDonList, useThemDuaDon, useThemNguoiMoiDuaDon, useCapNhatDuaDon, usePushTrangThai, useGuiThu, useGuiNgay } from '../../hooks/useDuaDon';
 import { useCongTyList } from '../../hooks/useCongNhan';
 import { useTimNhanh } from '../../hooks/useKtx';
 import { hoTroThongBao, laIphoneChuaCaiApp, dangKyHienTai, batThongBao, tatThongBao } from '../../utils/webPush';
@@ -81,8 +81,46 @@ function ThongBaoPanel() {
   );
 }
 
+// Gợi ý điền sẵn họ tên từ ô tìm (bỏ qua khi người dùng đang gõ số CCCD/SĐT)
+function goiYTen(q) {
+  const t = (q || '').trim();
+  return t.length >= 2 && !/^[\d\s.+-]+$/.test(t) ? t : '';
+}
+
+function NguoiMoi({ ngay, tenGoiY, onXong, onHuy }) {
+  const themMoi = useThemNguoiMoiDuaDon();
+  const [ten, setTen] = useState(tenGoiY || '');
+  const [sdt, setSdt] = useState('');
+  const [err, setErr] = useState('');
+  async function luu() {
+    setErr('');
+    const hoTen = ten.trim();
+    if (hoTen.length < 2) { setErr('Nhập họ tên (ít nhất 2 ký tự)'); return; }
+    try {
+      await themMoi.mutateAsync({ ho_ten: hoTen, so_dien_thoai: sdt.trim() || null, ngay });
+      onXong();
+    } catch (e) { setErr(e?.message ?? 'Không thêm được'); }
+  }
+  return (
+    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+      <b>Người mới chưa có trong hệ thống</b>
+      <div style={{ ...S.note, margin: '4px 0 8px' }}>Lưu thành hồ sơ tạm. Khi người này có hồ sơ thật, vào KTX → Vào/ra nhanh, tìm tên rồi bấm “Gán vào hồ sơ”.</div>
+      <div style={{ display: 'grid', gap: 8 }}>
+        <input className="form-input" placeholder="Họ tên *" value={ten} onChange={(e) => setTen(e.target.value)} style={{ fontSize: 16 }} />
+        <input className="form-input" inputMode="tel" placeholder="Số điện thoại (không bắt buộc)" value={sdt} onChange={(e) => setSdt(e.target.value)} style={{ fontSize: 16 }} />
+      </div>
+      {err && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 4 }}>{err}</div>}
+      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        <button className="btn-primary" onClick={luu} disabled={themMoi.isPending}>{themMoi.isPending ? 'Đang thêm...' : `Thêm vào ngày ${fmtNgay(ngay)}`}</button>
+        <button className="btn-ghost" onClick={onHuy}>Huỷ</button>
+      </div>
+    </div>
+  );
+}
+
 function ThemNguoi({ ngay, onClose }) {
   const [q, setQ] = useState('');
+  const [moi, setMoi] = useState(null); // null | tên gợi ý điền sẵn
   const { data, isFetching } = useTimNhanh(q);
   const them = useThemDuaDon();
   const [err, setErr] = useState('');
@@ -98,11 +136,18 @@ function ThemNguoi({ ngay, onClose }) {
         <b>Thêm người ngày {fmtNgay(ngay)}</b>
         <button className="btn-ghost" onClick={onClose}>Đóng</button>
       </div>
-      <input className="form-input" autoFocus placeholder="Tên, CCCD hoặc số điện thoại" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input className="form-input" autoFocus placeholder="Tên, CCCD hoặc số điện thoại" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1 }} />
+        <button className="btn-primary" style={{ whiteSpace: 'nowrap' }} onClick={() => setMoi(goiYTen(q))}>+ Người mới</button>
+      </div>
+      {moi !== null && <NguoiMoi key={moi} ngay={ngay} tenGoiY={moi} onXong={onClose} onHuy={() => setMoi(null)} />}
       {isFetching && <div style={S.note}>Đang tìm...</div>}
+      {moi === null && !isFetching && q.trim().length >= 2 && ds.length === 0 && (
+        <div style={S.note}>Không thấy ai. Bấm “+ Người mới” để thêm người chưa có trong hệ thống.</div>
+      )}
       {ds.map((cn) => (
         <button key={cn.id} style={S.row} onClick={() => chon(cn)} disabled={them.isPending}>
-          <span><b>{cn.ho_ten}</b> <span style={S.sub}>{cn.so_dien_thoai || ''}</span></span>
+          <span><b>{cn.ho_ten}</b>{cn.ho_so_tam && <span style={{ ...S.sub, color: 'var(--amber)' }}> Hồ sơ tạm</span>} <span style={S.sub}>{cn.so_dien_thoai || ''}</span></span>
           <span style={S.sub}>{choO(cn)}</span>
         </button>
       ))}
@@ -122,7 +167,7 @@ function TheNguoi({ r, congTyList }) {
   return (
     <div style={{ ...S.card, opacity: r.trang_thai === 'cho' ? 1 : 0.6 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ fontWeight: 600 }}>{r.ho_ten}</div>
+        <div style={{ fontWeight: 600 }}>{r.ho_ten}{r.ho_so_tam && <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--amber)' }}>Hồ sơ tạm</span>}</div>
         <span style={{ fontSize: 12, color: mau }}>{nhanTT}</span>
       </div>
       <div style={S.sub}>{choO(r)}</div>

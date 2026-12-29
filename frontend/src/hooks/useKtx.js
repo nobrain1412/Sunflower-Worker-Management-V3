@@ -99,6 +99,18 @@ export function useXepPhong(phongId) {
   });
 }
 
+// Người mới chưa có trong hệ thống: tạo hồ sơ tạm và xếp vào phòng luôn
+export function useThemNguoiTamVaoPhong(phongId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data) => api.post('/ktx/nhanh/nguoi-tam', { ...data, phong_id: phongId }),
+    onSuccess:  () => {
+      qc.invalidateQueries({ queryKey: ['ktx'] });
+      qc.invalidateQueries({ queryKey: ['dua-don'] });
+    },
+  });
+}
+
 export function useTraPhong(phongId) {
   const qc = useQueryClient();
   return useMutation({
