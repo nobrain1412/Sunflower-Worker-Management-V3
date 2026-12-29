@@ -76,32 +76,25 @@ export function useXoaPhong(ktxId) {
   });
 }
 
-// ─── GIUONG (chi tiết phòng) ──────────────────────────────
-export function useGiuongList(phongId) {
+// ─── NGƯỜI ĐANG Ở TRONG PHÒNG ─────────────────────────────
+// Không còn giường: phòng chỉ có danh sách người đang ở, không giới hạn số người.
+export function useNguoiOPhong(phongId) {
   return useQuery({
-    queryKey: ['ktx', 'phong', phongId, 'giuong'],
-    queryFn:  () => api.get(`/ktx/phong/${phongId}/giuong`),
+    queryKey: ['ktx', 'phong', phongId, 'nguoi'],
+    queryFn:  () => api.get(`/ktx/phong/${phongId}/nguoi`),
     enabled:  !!phongId,
     staleTime: 10_000,
   });
 }
 
-export function useCapNhatGiuong(phongId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ giuongId, ...data }) => api.put(`/ktx/giuong/${giuongId}`, data),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] }),
-  });
-}
-
 // ─── THUE_PHONG ────────────────────────────────────────────
-export function useXepGiuong(phongId) {
+export function useXepPhong(phongId) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ giuongId, ...data }) => api.post(`/ktx/giuong/${giuongId}/xep`, data),
+    mutationFn: (data) => api.post(`/ktx/phong/${phongId}/xep`, data),
     onSuccess:  () => {
-      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] });
       qc.invalidateQueries({ queryKey: ['ktx'] });
+      qc.invalidateQueries({ queryKey: ['dua-don'] });
     },
   });
 }
@@ -110,17 +103,17 @@ export function useTraPhong(phongId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ thuephongId, ...data }) => api.put(`/ktx/thue-phong/${thuephongId}/tra`, data),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] }),
+    onSuccess:  () => qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'nguoi'] }),
   });
 }
 
-// Gỡ CN xếp nhầm giường — xoá hẳn bản ghi, khác useTraPhong (giữ lịch sử)
+// Gỡ CN xếp nhầm phòng — xoá hẳn bản ghi, khác useTraPhong (giữ lịch sử)
 export function useXoaThuePhong(phongId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ thuephongId }) => api.delete(`/ktx/thue-phong/${thuephongId}`),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] });
+      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'nguoi'] });
       qc.invalidateQueries({ queryKey: ['ktx'] });
       qc.invalidateQueries({ queryKey: ['cong-nhan'] });
     },
@@ -133,7 +126,7 @@ export function useSuaNgayVaoKtx(phongId) {
   return useMutation({
     mutationFn: ({ thuephongId, ngay_vao }) => api.put(`/ktx/thue-phong/${thuephongId}/ngay-vao`, { ngay_vao }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] });
+      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'nguoi'] });
       qc.invalidateQueries({ queryKey: ['ktx', 'lich-su'] });
     },
   });
@@ -144,7 +137,7 @@ export function useChuyenPhongKtx(phongId) {
   return useMutation({
     mutationFn: ({ congNhanId, ...data }) => api.post(`/ktx/cong-nhan/${congNhanId}/chuyen-phong`, data),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'giuong'] });
+      qc.invalidateQueries({ queryKey: ['ktx', 'phong', phongId, 'nguoi'] });
       qc.invalidateQueries({ queryKey: ['ktx'] });
     },
   });
@@ -210,11 +203,12 @@ export function useTimNhanh(q) {
   });
 }
 
-export function useGiuongTrong(ktxId, enabled = true) {
+// Danh sách phòng đang hoạt động của 1 KTX, kèm số người đang ở
+export function usePhongNhanh(ktxId, enabled = true) {
   return useQuery({
-    queryKey: ['ktx', 'giuong-trong', ktxId || 'all'],
-    queryFn: () => api.get('/ktx/nhanh/giuong-trong', { params: { ktx_id: ktxId || undefined } }),
-    enabled,
+    queryKey: ['ktx', 'phong-nhanh', ktxId],
+    queryFn: () => api.get('/ktx/nhanh/danh-sach-phong', { params: { ktx_id: ktxId } }),
+    enabled: enabled && !!ktxId,
     staleTime: 5_000,
   });
 }
@@ -230,7 +224,7 @@ function useKtxMutation(fn) {
     },
   });
 }
-export const useXepNhanh = () => useKtxMutation(({ giuongId, ...data }) => api.post(`/ktx/giuong/${giuongId}/xep`, data));
+export const useXepNhanh = () => useKtxMutation(({ phongId, ...data }) => api.post(`/ktx/phong/${phongId}/xep`, data));
 export const useTraNhanh = () => useKtxMutation(({ thuephongId, ...data }) => api.put(`/ktx/thue-phong/${thuephongId}/tra`, data));
 export const useChuyenNhanh = () => useKtxMutation(({ congNhanId, ...data }) => api.post(`/ktx/cong-nhan/${congNhanId}/chuyen-phong`, data));
 

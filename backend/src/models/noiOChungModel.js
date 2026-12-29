@@ -31,8 +31,7 @@ async function timChongLanNoiO({
     `SELECT 'ktx' AS nguon, tp.id, tp.ngay_vao, tp.ngay_ra,
             k.ten || ' / phòng ' || p.ten_phong AS mo_ta
        FROM thue_phong tp
-       JOIN giuong g    ON g.id = tp.giuong_id
-       JOIN phong p     ON p.id = g.phong_id
+       JOIN phong p     ON p.id = tp.phong_id
        JOIN ky_tuc_xa k ON k.id = p.ktx_id
       WHERE tp.cong_nhan_id = $1
         AND ($2::int IS NULL OR tp.id <> $2)
@@ -52,25 +51,6 @@ async function timChongLanNoiO({
   return rows[0] || null;
 }
 
-// Giường chỉ chứa 1 người → không cho hai lượt ở chồng ngày trên cùng giường.
-// Riêng ngày bàn giao được phép trùng: người cũ trả giường ngày D thì người mới
-// được vào ngay ngày D (chỉ "chạm" nhau ở đầu mút, không tính là chồng lấn).
-async function timChongLanGiuong({ giuongId, ngayVao, ngayRa = null, boQuaThuePhongId = null }, exec = db) {
-  const { rows } = await exec.query(
-    `SELECT tp.id, tp.ngay_vao, tp.ngay_ra, cn.ho_ten AS cong_nhan_ten
-       FROM thue_phong tp
-       JOIN cong_nhan cn ON cn.id = tp.cong_nhan_id
-      WHERE tp.giuong_id = $1
-        AND ($2::int IS NULL OR tp.id <> $2)
-        AND ${KHOANG_HOP_LE('tp')}
-        AND tp.ngay_vao < COALESCE($4::date, 'infinity'::date)
-        AND COALESCE(tp.ngay_ra, 'infinity'::date) > $3::date
-      LIMIT 1`,
-    [giuongId, boQuaThuePhongId, ngayVao, ngayRa],
-  );
-  return rows[0] || null;
-}
-
 // Lỗi 400 kèm mô tả khoảng bị đè, để người dùng biết vướng bản ghi nào
 function loiChongLan(message) {
   const e = new Error(message);
@@ -79,4 +59,4 @@ function loiChongLan(message) {
   return e;
 }
 
-module.exports = { toIso, timChongLanNoiO, timChongLanGiuong, loiChongLan };
+module.exports = { toIso, timChongLanNoiO, loiChongLan };

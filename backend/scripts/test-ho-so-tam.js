@@ -32,25 +32,31 @@ const luot = (id) => q(`SELECT * FROM thue_phong WHERE cong_nhan_id = $1 ORDER B
 (async () => {
   const ktx = (await q(`INSERT INTO ky_tuc_xa (ten) VALUES ('KTX tạm') RETURNING id`))[0].id;
   const phong = (await q(`INSERT INTO phong (ktx_id, ten_phong, suc_chua, tien_phong) VALUES ($1, 'T1', 4, 1550000) RETURNING id`, [ktx]))[0].id;
-  const [g1, g2, g3, g4] = (await q(
-    `INSERT INTO giuong (phong_id, so_thu_tu) VALUES ($1, 1), ($1, 2), ($1, 3), ($1, 4) RETURNING id`, [phong],
-  )).map((r) => r.id);
+  const phong2 = (await q(`INSERT INTO phong (ktx_id, ten_phong, tien_phong) VALUES ($1, 'T2', 1550000) RETURNING id`, [ktx]))[0].id;
+  const phongNgung = (await q(`INSERT INTO phong (ktx_id, ten_phong, active) VALUES ($1, 'T9', FALSE) RETURNING id`, [ktx]))[0].id;
 
   let tam;
-  await ok('thêm người mới chỉ với tên + giường: hồ sơ tạm, đang ở KTX, có trong danh sách đưa đón', async () => {
-    const r = await themNguoiTam({ hoTen: 'Người mới A', giuongId: g1, ngayVao: '2026-12-01' });
+  await ok('thêm người mới chỉ với tên + phòng: hồ sơ tạm, đang ở KTX, có trong danh sách đưa đón', async () => {
+    const r = await themNguoiTam({ hoTen: 'Người mới A', phongId: phong, ngayVao: '2026-12-01' });
     tam = r.cong_nhan_id;
     const h = await ho(tam);
     assert.equal(h.ho_so_tam, true);
     assert.equal(h.trang_thai, 'doi_viec');
     assert.equal(h.trang_thai_noi_o, 'ktx');
-    assert.equal((await luot(tam))[0].giuong_id, g1);
+    assert.equal((await luot(tam))[0].phong_id, phong);
+    assert.equal(h.so_dien_thoai, null);
     assert.equal((await q(`SELECT 1 FROM nhac_dua_don WHERE cong_nhan_id = $1`, [tam])).length, 1);
   });
 
-  await ok('giường đã có người thì không tạo hồ sơ tạm', async () => {
+  await ok('có số điện thoại thì lưu vào hồ sơ tạm', async () => {
+    const r = await themNguoiTam({ hoTen: 'Người mới E', soDienThoai: '0912345678', phongId: phong2, ngayVao: '2026-12-01' });
+    assert.equal(r.so_dien_thoai, '0912345678');
+    assert.equal((await ho(r.cong_nhan_id)).so_dien_thoai, '0912345678');
+  });
+
+  await ok('phòng ngừng hoạt động thì không tạo hồ sơ tạm', async () => {
     const truoc = (await q(`SELECT COUNT(*)::int AS c FROM cong_nhan`))[0].c;
-    await loi(() => themNguoiTam({ hoTen: 'Người mới B', giuongId: g1, ngayVao: '2026-12-02' }), /Giường/);
+    await loi(() => themNguoiTam({ hoTen: 'Người mới B', phongId: phongNgung, ngayVao: '2026-12-02' }), /ngừng hoạt động/);
     assert.equal((await q(`SELECT COUNT(*)::int AS c FROM cong_nhan`))[0].c, truoc);
   });
 
@@ -60,22 +66,22 @@ const luot = (id) => q(`SELECT * FROM thue_phong WHERE cong_nhan_id = $1 ORDER B
     assert.equal(r.so_luot_o, 1);
     const l = await luot(that);
     assert.equal(l.length, 1);
-    assert.equal(l[0].giuong_id, g1);
+    assert.equal(l[0].phong_id, phong);
     assert.equal(iso(l[0].ngay_vao), '2026-12-01');
     assert.equal((await ho(that)).trang_thai_noi_o, 'ktx');
     assert.ok((await ho(tam)).deleted_at);
     assert.equal((await luot(tam)).length, 0);
     assert.equal((await q(`SELECT 1 FROM nhac_dua_don WHERE cong_nhan_id = $1`, [that])).length, 1);
-    // Sơ đồ phòng: giường 1 giờ hiện tên hồ sơ thật, số người trong phòng không đổi
-    const giuong = await ktxModel.findGiuongByPhong(phong);
-    assert.equal(giuong.find((g) => g.id === g1).cong_nhan_ten, 'Nguyễn Văn A');
-    assert.equal(giuong.filter((g) => g.cong_nhan_id).length, 1);
+    // Phòng giờ hiện tên hồ sơ thật, số người trong phòng không đổi
+    const nguoi = await ktxModel.findNguoiOByPhong(phong);
+    assert.equal(nguoi.length, 1);
+    assert.equal(nguoi[0].cong_nhan_ten, 'Nguyễn Văn A');
   });
 
   await ok('hồ sơ thật đang ở chỗ khác trùng ngày thì không gán, không đổi gì', async () => {
-    const t = (await themNguoiTam({ hoTen: 'Người mới C', giuongId: g2, ngayVao: '2026-12-05' })).cong_nhan_id;
+    const t = (await themNguoiTam({ hoTen: 'Người mới C', phongId: phong, ngayVao: '2026-12-05' })).cong_nhan_id;
     const that = await cn('Trần Văn C');
-    await ktxModel.xepGiuong(that, g3, '2026-12-01');
+    await ktxModel.xepPhong(that, phong, '2026-12-01');
     await loi(() => ganHoSoTam(t, that), /trùng thời gian/);
     assert.equal((await luot(t)).length, 1);
     assert.equal((await ho(t)).deleted_at, null);
@@ -83,7 +89,7 @@ const luot = (id) => q(`SELECT * FROM thue_phong WHERE cong_nhan_id = $1 ORDER B
   });
 
   await ok('không gán vào một hồ sơ tạm khác', async () => {
-    const t1 = (await themNguoiTam({ hoTen: 'Người mới D', giuongId: g4, ngayVao: '2026-12-05' })).cong_nhan_id;
+    const t1 = (await themNguoiTam({ hoTen: 'Người mới D', phongId: phong, ngayVao: '2026-12-05' })).cong_nhan_id;
     const t2 = (await q(`SELECT id FROM cong_nhan WHERE ho_ten = 'Người mới C'`))[0].id;
     await loi(() => ganHoSoTam(t1, t2), /hồ sơ công nhân thật/);
   });

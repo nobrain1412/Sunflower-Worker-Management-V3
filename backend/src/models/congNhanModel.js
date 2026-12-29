@@ -458,7 +458,7 @@ async function softDelete(id) {
     [id],
   );
   const deleted = result.rows[0] || null;
-  // Xoá hồ sơ thì trả giường KTX đang giữ (chốt ra hôm nay)
+  // Xoá hồ sơ thì trả phòng KTX đang ở (chốt ra hôm nay)
   if (deleted) await ktxModel.dongLuotOKtxKhiNghi([deleted.id], null);
   return deleted;
 }
@@ -476,7 +476,7 @@ async function nghiViecHangLoat(ids, ngayNghiViec = null) {
     [ids, ngayNghiViec],
   );
   const updatedIds = result.rows.map((r) => r.id);
-  // Nghỉ việc → trả giường KTX, chốt ra theo ngày nghỉ việc của từng người
+  // Nghỉ việc → trả phòng KTX, chốt ra theo ngày nghỉ việc của từng người
   await ktxModel.dongLuotOKtxKhiNghi(updatedIds, null);
   return updatedIds;
 }

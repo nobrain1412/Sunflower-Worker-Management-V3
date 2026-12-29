@@ -85,15 +85,6 @@ function activityIcon(loai) {
   return { icon: '📋', color: 'var(--accent2)' };
 }
 
-function ktxBucket(dangO, sucChua) {
-  if (sucChua === 0) return 'empty';
-  const pct = dangO / sucChua;
-  if (pct >= 1)    return 'full';
-  if (pct >= 0.7)  return 'ok';
-  if (pct > 0)     return 'low';
-  return 'empty';
-}
-
 const ROOM_COLOR = {
   full:  { bg: 'rgba(255,95,114,0.15)',  border: 'rgba(255,95,114,0.4)',  text: 'var(--red)'   },
   ok:    { bg: 'rgba(79,124,255,0.12)',  border: 'rgba(79,124,255,0.3)',  text: 'var(--accent)' },
@@ -237,8 +228,8 @@ function AdminDashboard({ chiXem = false }) {
     chiXem
       ? { label: 'Vào hôm nay', value: tongHomNay, sub: 'Toàn hệ thống',
           color: 'var(--amber)', icon: 'new' }
-      : { label: 'Công suất KTX',  value: `${kpiData.ktx_phan_tram ?? 0}%`,
-          sub: `${kpiData.ktx_dang_o ?? 0}/${kpiData.ktx_tong_giuong ?? 0} giường`,
+      : { label: 'Đang ở KTX',  value: kpiData.ktx_dang_o ?? 0,
+          sub: `${kpiData.ktx_so_phong ?? 0} phòng`,
           color: 'var(--amber)', icon: 'home' },
   ];
   const moTrangNhanVien = (id) => { if (id && !chiXem) navigate(`/nhan-vien/${id}`); };
@@ -553,22 +544,22 @@ function AdminDashboard({ chiXem = false }) {
               <div style={{ gridColumn: 'span 2', padding: 12, fontSize: 12, color: 'var(--text3)' }}>Chưa có phòng</div>
             ) : phongKtx.map((r) => {
               const dangO = Number(r.dang_o || 0);
-              const sucChua = Number(r.suc_chua || 0);
-              const c = ROOM_COLOR[ktxBucket(dangO, sucChua)];
+              // Không còn sức chứa: chỉ phân biệt phòng có người / phòng trống
+              const c = ROOM_COLOR[dangO > 0 ? 'ok' : 'empty'];
               return (
                 <div key={r.id}
                      onClick={() => navigate(`/ktx?phong=${r.id}`)}
                      style={{ ...s.room, background: c.bg, border: `1px solid ${c.border}`, cursor: 'pointer' }}>
                   <div style={{ ...s.roomName, color: c.text }}>{r.ten_phong}</div>
                   <div style={{ ...s.roomCount, color: c.text, fontFamily: "'JetBrains Mono', monospace" }}>
-                    {dangO}/{sucChua}
+                    {dangO} người
                   </div>
                 </div>
               );
             })}
           </div>
           <div style={s.roomLegend}>
-            {[['full','Đầy','var(--red)'],['ok','Có chỗ','var(--accent)'],['low','Còn nhiều','var(--green)'],['empty','Trống','var(--text3)']].map(([,label,color]) => (
+            {[['ok','Có người','var(--accent)'],['empty','Trống','var(--text3)']].map(([,label,color]) => (
               <div key={label} style={s.roomLegendItem}>
                 <span style={{ ...s.dot, background: color }} /><span style={s.legendText}>{label}</span>
               </div>

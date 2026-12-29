@@ -130,19 +130,19 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
     phongKtx,
   ] = await Promise.all([
     qKpiNguoiVao(),
-    // Sức chứa & lấp đầy KTX
+    // Số phòng KTX và số người đang ở (không còn giường / sức chứa)
     db.query(`
       SELECT
-        (SELECT COUNT(*) FROM giuong g
-           JOIN phong p ON p.id = g.phong_id AND p.active = TRUE
-           JOIN ky_tuc_xa k ON k.id = p.ktx_id AND k.active = TRUE)                AS tong_giuong,
+        (SELECT COUNT(*) FROM phong p
+           JOIN ky_tuc_xa k ON k.id = p.ktx_id AND k.active = TRUE
+          WHERE p.active = TRUE)                                                   AS so_phong,
         (SELECT COUNT(*) FROM thue_phong WHERE ngay_ra IS NULL)                    AS dang_o
     `),
     qCnTheoCongTy(),
     qCnTheoVender(),
     qCnVaoHomNay(),
     qKhongGan(),
-    // Hoạt động gần đây (gộp CN mới + giao dịch + xếp giường)
+    // Hoạt động gần đây (gộp CN mới + giao dịch + xếp phòng KTX)
     db.query(`
       SELECT * FROM (
         SELECT 'cong_nhan' AS loai, cn.id, cn.ho_ten AS title, cn.created_at AS ts,
@@ -165,22 +165,20 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
                NULL::numeric,
                (k.ten || ' / ' || p.ten_phong) AS sub
         FROM thue_phong tp
-        JOIN giuong g    ON g.id = tp.giuong_id
-        JOIN phong p     ON p.id = g.phong_id
+        JOIN phong p     ON p.id = tp.phong_id
         JOIN ky_tuc_xa k ON k.id = p.ktx_id
         LEFT JOIN cong_nhan cn ON cn.id = tp.cong_nhan_id
       ) act ORDER BY ts DESC LIMIT 10
     `, [req.user.id]),
     // Phòng KTX (cho widget sơ đồ phòng)
     db.query(`
-      SELECT p.id, p.ten_phong, p.suc_chua, k.ten AS ktx_ten,
-             COUNT(tp.id) FILTER (WHERE tp.ngay_ra IS NULL) AS dang_o
+      SELECT p.id, p.ten_phong, k.ten AS ktx_ten,
+             COUNT(tp.id) AS dang_o
       FROM phong p
       JOIN ky_tuc_xa k ON k.id = p.ktx_id AND k.active = TRUE
-      LEFT JOIN giuong g  ON g.phong_id = p.id
-      LEFT JOIN thue_phong tp ON tp.giuong_id = g.id AND tp.ngay_ra IS NULL
+      LEFT JOIN thue_phong tp ON tp.phong_id = p.id AND tp.ngay_ra IS NULL
       WHERE p.active = TRUE
-      GROUP BY p.id, p.ten_phong, p.suc_chua, k.ten
+      GROUP BY p.id, p.ten_phong, k.ten
       ORDER BY k.ten, p.ten_phong
       LIMIT 16
     `),
@@ -188,16 +186,15 @@ const getAdminDashboard = asyncWrapper(async (req, res) => {
 
   const tk = thongKeNguoiVao(kpiRow, cnTheoCongTy, cnTheoVender, cnVaoHomNay, khongGanRow);
   const ktx = ktxRow.rows[0];
-  const tongGiuong = num(ktx.tong_giuong);
-  const dangO      = num(ktx.dang_o);
+  const soPhong = num(ktx.so_phong);
+  const dangO   = num(ktx.dang_o);
 
   sendSuccess(res, {
     ...tk,
     kpi: {
       ...tk.kpi,
-      ktx_tong_giuong:   tongGiuong,
+      ktx_so_phong:      soPhong,
       ktx_dang_o:        dangO,
-      ktx_phan_tram:     tongGiuong > 0 ? Math.round((dangO / tongGiuong) * 100) : 0,
     },
     hoat_dong:       hoatDong.rows,
     phong_ktx:       phongKtx.rows,

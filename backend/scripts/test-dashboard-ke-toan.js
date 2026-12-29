@@ -91,7 +91,7 @@ async function main() {
 
     await ok('số của kế toán khớp số của admin', async () => {
       assert.equal(rAd.status, 200);
-      const { ktx_tong_giuong, ktx_dang_o, ktx_phan_tram, ...kpiAdmin } = rAd.body.data.kpi;
+      const { ktx_so_phong, ktx_dang_o, ...kpiAdmin } = rAd.body.data.kpi;
       assert.deepEqual(rKt.body.data.kpi, kpiAdmin);
       assert.deepEqual(rKt.body.data.cn_theo_cong_ty, rAd.body.data.cn_theo_cong_ty);
       assert.deepEqual(rKt.body.data.cn_vao_hom_nay, rAd.body.data.cn_vao_hom_nay);
@@ -100,7 +100,7 @@ async function main() {
     await ok('kế toán chỉ xem thống kê người vào: không có KTX hay hoạt động hệ thống', async () => {
       assert.equal(rKt.body.data.phong_ktx, undefined);
       assert.equal(rKt.body.data.hoat_dong, undefined);
-      assert.equal(rKt.body.data.kpi.ktx_phan_tram, undefined);
+      assert.equal(rKt.body.data.kpi.ktx_dang_o, undefined);
       assert.ok(Array.isArray(rAd.body.data.phong_ktx), 'admin vẫn có KTX');
     });
 

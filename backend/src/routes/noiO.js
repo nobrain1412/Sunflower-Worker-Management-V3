@@ -26,7 +26,7 @@ const router = express.Router();
 
 const NGAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ (định dạng YYYY-MM-DD)');
 const doiSchema = z.discriminatedUnion('loai', [
-  z.object({ loai: z.literal('ktx'), giuong_id: z.number().int().positive(), ngay: NGAY }),
+  z.object({ loai: z.literal('ktx'), phong_id: z.number().int().positive(), ngay: NGAY }),
   z.object({ loai: z.literal('phong_tro'), phong_tro_id: z.number().int().positive(), ngay: NGAY }),
 ]);
 
@@ -52,7 +52,7 @@ router.post('/cong-nhan/:congNhanId/doi', authenticate, validate(doiSchema),
 
     const data = await doiNoiO(congNhanId, {
       loai: body.loai,
-      giuongId: body.giuong_id ?? null,
+      phongId: body.phong_id ?? null,
       phongTroId: body.phong_tro_id ?? null,
       ngay: body.ngay,
     });
