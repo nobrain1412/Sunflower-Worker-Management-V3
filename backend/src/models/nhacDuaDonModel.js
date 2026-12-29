@@ -34,7 +34,7 @@ async function themTuXepPhong(exec, { congNhanId, ngayVao, trangThai }) {
 async function danhSachTheoNgay(ngay, { chiDangCho = false, exec = db } = {}) {
   const result = await exec.query(
     `SELECT n.*,
-            cn.ho_ten, cn.so_dien_thoai, cn.trang_thai AS trang_thai_cong_nhan,
+            cn.ho_ten, cn.so_dien_thoai, cn.trang_thai AS trang_thai_cong_nhan, cn.ho_so_tam,
             COALESCE(n.cong_ty_id, cn.cong_ty_id) AS cong_ty_hien_thi_id,
             ct.ten_cong_ty,
             k.ten AS ktx_ten, p.ten_phong,

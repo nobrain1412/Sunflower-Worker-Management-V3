@@ -39,6 +39,28 @@ async function themNguoiTam({ hoTen, soDienThoai = null, phongId, ngayVao }) {
   }
 }
 
+// Người mới chưa có trong hệ thống, chưa có chỗ ở, chỉ cần đưa đi phỏng vấn: tạo hồ sơ tạm
+// rồi thêm vào danh sách đưa đón ngày đã chọn, cùng một transaction. Sau này xếp phòng
+// hoặc "Gán vào hồ sơ" như hồ sơ tạm thêm từ KTX.
+async function themNguoiTamDuaDon({ hoTen, soDienThoai = null, ngay, congTyId = null, userId = null }) {
+  return db.withTransaction(async (client) => {
+    const cn = await client.query(
+      `INSERT INTO cong_nhan (ho_ten, so_dien_thoai, trang_thai, trang_thai_noi_o, ho_so_tam, ghi_chu)
+       VALUES ($1, $2, 'doi_viec', 'chua_co_phong', TRUE, 'Hồ sơ tạm thêm từ Đưa đón, chờ gán vào hồ sơ thật')
+       RETURNING id, ho_ten, so_dien_thoai`,
+      [hoTen, soDienThoai || null],
+    );
+    const nguoi = cn.rows[0];
+    const nhac = await client.query(
+      `INSERT INTO nhac_dua_don (cong_nhan_id, loai, ngay, cong_ty_id, nguon, created_by)
+       VALUES ($1, 'phong_van', $2, $3, 'thu_cong', $4)
+       RETURNING *`,
+      [nguoi.id, ngay, congTyId, userId],
+    );
+    return { cong_nhan_id: nguoi.id, ho_ten: nguoi.ho_ten, so_dien_thoai: nguoi.so_dien_thoai, nhac_dua_don: nhac.rows[0] };
+  });
+}
+
 // Các bảng tham chiếu cong_nhan(id), trừ những bảng xử lý riêng bên dưới
 async function cacCotThamChieu(client) {
   const { rows } = await client.query(
@@ -163,4 +185,4 @@ async function ganHoSoTam(tamId, congNhanId) {
   }
 }
 
-module.exports = { themNguoiTam, ganHoSoTam };
+module.exports = { themNguoiTam, themNguoiTamDuaDon, ganHoSoTam };

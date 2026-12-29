@@ -9,6 +9,7 @@ const { requireKtxAccess } = require('../middleware/auth');
 const asyncWrapper = require('../utils/asyncWrapper');
 const { sendSuccess, sendCreated, sendError } = require('../utils/response');
 const nhacDuaDonModel = require('../models/nhacDuaDonModel');
+const hoSoTamModel = require('../models/hoSoTamModel');
 const pushService = require('../services/pushService');
 const { guiNhacHomNay } = require('../services/nhacDuaDonService');
 const { homNayVN } = require('../utils/gioVN');
@@ -49,6 +50,28 @@ router.post('/', requireKtxAccess,
       ghiChu: b.ghi_chu ?? null, userId: req.user.id,
     });
     sendCreated(res, data, 'Đã thêm vào danh sách đưa đi phỏng vấn');
+  }),
+);
+
+// Người mới chưa có trong hệ thống: chỉ cần họ tên (SĐT tuỳ chọn), lưu thành hồ sơ tạm
+router.post('/nguoi-tam', requireKtxAccess,
+  validate(z.object({
+    ho_ten: z.string().trim().min(2, 'Họ tên ít nhất 2 ký tự').max(100),
+    // Không bắt buộc. Bỏ dấu cách / chấm / gạch rồi lưu chữ số (cột cong_nhan.so_dien_thoai dài 15)
+    so_dien_thoai: z.preprocess(
+      (v) => (typeof v === 'string' ? v.replace(/[\s.-]/g, '') : v),
+      z.string().regex(/^\+?\d{8,14}$/, 'Số điện thoại không hợp lệ').optional().or(z.literal('')).nullable(),
+    ),
+    ngay:       ngaySchema,
+    cong_ty_id: z.number().int().positive().nullable().optional(),
+  })),
+  asyncWrapper(async (req, res) => {
+    const b = req.validatedBody;
+    const data = await hoSoTamModel.themNguoiTamDuaDon({
+      hoTen: b.ho_ten, soDienThoai: b.so_dien_thoai || null, ngay: b.ngay,
+      congTyId: b.cong_ty_id ?? null, userId: req.user.id,
+    });
+    sendCreated(res, data, 'Đã thêm người mới vào danh sách đưa đi phỏng vấn');
   }),
 );
 
