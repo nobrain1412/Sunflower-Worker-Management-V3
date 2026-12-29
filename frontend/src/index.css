@@ -47,6 +47,11 @@
   --mono:   'JetBrains Mono', monospace;
 }
 
+/* Màu chữ mặc định theo theme của từng khu vực. Thiếu dòng này thì chữ không tự đặt màu
+   (tiêu đề h2, chữ in đậm <b>...) kế thừa màu của body = --text1 của :root (gần trắng),
+   nên ở theme sáng gần như không đọc được. */
+[data-theme] { color: var(--text1); }
+
 /* Scrollbar sáng hơn trong theme light để nhìn rõ */
 [data-theme="light"] ::-webkit-scrollbar-track { background: var(--bg2); }
 [data-theme="light"] ::-webkit-scrollbar-thumb { background: #c9cede; }
