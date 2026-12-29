@@ -217,7 +217,8 @@ const s = {
   keypad:  { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
   phim:    { padding: '14px 0', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text1)', fontSize: 20, fontFamily: "'JetBrains Mono', monospace", cursor: 'pointer' },
   hang:    { display: 'flex', gap: 8, alignItems: 'center' },
-  luu:     { flex: 1, padding: '12px 0', fontSize: 16 },
+  // .btn-primary là inline-flex không căn giữa → căn chữ Lưu vào giữa nút rộng
+  luu:     { flex: 1, padding: '12px 0', fontSize: 16, justifyContent: 'center' },
   tb:      { fontSize: 13, textAlign: 'center' },
   aiBox:   { borderTop: '1px solid var(--border)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 },
   mic:     { padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border2)', background: 'var(--bg3)', color: 'var(--text1)', cursor: 'pointer', whiteSpace: 'nowrap' },
