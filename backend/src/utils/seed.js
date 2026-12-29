@@ -48,7 +48,7 @@ const SEED_SIZE = {
   workers: 50,
   ktx: 3,
   roomsPerKtx: 6,
-  bedsPerRoom: 6,
+  nguoiMoiPhong: 6,
   phongTro: 8,
 };
 
@@ -458,7 +458,7 @@ async function seed() {
 
     logPhase('Create KTX / rooms / beds');
     const roomRows = [];
-    const bedRows = [];
+    const choORows = []; // mỗi phòng nhận tối đa nguoiMoiPhong người demo
     for (let k = 1; k <= SEED_SIZE.ktx; k += 1) {
       const ten = `KTX ${pad2(k)}`;
       const diaChi = `${200 + k} Duong KTX, ${pick(PROVINCES)}`;
@@ -479,12 +479,8 @@ async function seed() {
           [ktx.rows[0].id, `P${k}${pad2(r)}`, 1 + Math.floor((r - 1) / 3), 6, 1500000 + r * 80000, `Phong demo P${k}${pad2(r)}`],
         );
         roomRows.push(room.rows[0]);
-        for (let b = 1; b <= SEED_SIZE.bedsPerRoom; b += 1) {
-          const bed = await queryWithRetry(
-            `INSERT INTO giuong (phong_id, so_thu_tu, ghi_chu) VALUES ($1,$2,$3) RETURNING id, phong_id`,
-            [room.rows[0].id, b, `Giuong ${b}`],
-          );
-          bedRows.push(bed.rows[0]);
+        for (let b = 1; b <= SEED_SIZE.nguoiMoiPhong; b += 1) {
+          choORows.push({ phong_id: room.rows[0].id });
         }
       }
       logProgress('ktx', k, SEED_SIZE.ktx, 1);
@@ -525,18 +521,18 @@ async function seed() {
       logProgress('phong_tro', i, SEED_SIZE.phongTro, 2);
     }
 
-    logPhase('Assign workers to KTX beds');
+    logPhase('Assign workers to KTX rooms');
     const activeWorkers = workerRows.filter((w) => w.trang_thai !== 'nghi_viec');
     // Chia 70/30: ~70% vao KTX, ~30% vao phong tro de demo ca 2 module
-    const ktxQuota = Math.min(Math.floor(activeWorkers.length * 0.7), bedRows.length);
+    const ktxQuota = Math.min(Math.floor(activeWorkers.length * 0.7), choORows.length);
     const ktxWorkers = activeWorkers.slice(0, ktxQuota);
     for (let i = 0; i < ktxWorkers.length; i += 1) {
       const w = ktxWorkers[i];
-      const bed = bedRows[i];
+      const choO = choORows[i];
       await queryWithRetry(
-        `INSERT INTO thue_phong (cong_nhan_id, giuong_id, ngay_vao, ghi_chu)
+        `INSERT INTO thue_phong (cong_nhan_id, phong_id, ngay_vao, ghi_chu)
          VALUES ($1,$2,$3,$4)`,
-        [w.id, bed.id, addDays(w.ngay_vao_lam, rand(0, 10)), 'Thue giuong demo'],
+        [w.id, choO.phong_id, addDays(w.ngay_vao_lam, rand(0, 10)), 'O KTX demo'],
       );
       await queryWithRetry(
         `UPDATE cong_nhan SET trang_thai_noi_o = 'ktx' WHERE id = $1`,

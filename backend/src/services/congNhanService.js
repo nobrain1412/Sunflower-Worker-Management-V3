@@ -514,8 +514,8 @@ async function capNhat(id, data, actorUserId = null, scope = null) {
     }
   }
 
-  // Vừa chuyển sang nghỉ việc → trả giường KTX đang giữ, chốt ra theo ngày nghỉ.
-  // Không làm vậy thì giường vẫn "có người" và họ vẫn bị chia tiền điện nước.
+  // Vừa chuyển sang nghỉ việc → trả phòng KTX đang ở, chốt ra theo ngày nghỉ.
+  // Không làm vậy thì phòng vẫn tính họ "đang ở" và họ vẫn bị chia tiền điện nước.
   if (before) {
     const nghiTruocKtx = before.trang_thai === 'nghi_viec' || !!before.ngay_nghi_viec;
     const nghiSauKtx = updated.trang_thai === 'nghi_viec' || !!updated.ngay_nghi_viec;

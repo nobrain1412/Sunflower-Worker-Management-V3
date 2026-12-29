@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useKtxList, useTaoKtx, useCapNhatKtx, useXoaKtx, usePhongList, useTaoPhong, useCapNhatPhong, useXoaPhong, useGiuongList, useCapNhatGiuong, useXepGiuong, useTraPhong, useChuyenPhongKtx, useSuaNgayVaoKtx, useXoaThuePhong, useHoaDonList, useTaoHoaDon, useHoaDonThangTruoc, useUngVienXepPhong } from '../../hooks/useKtx';
+import { useKtxList, useTaoKtx, useCapNhatKtx, useXoaKtx, usePhongList, useTaoPhong, useCapNhatPhong, useXoaPhong, useNguoiOPhong, useXepPhong, useTraPhong, useChuyenPhongKtx, useSuaNgayVaoKtx, useXoaThuePhong, useHoaDonList, useTaoHoaDon, useHoaDonThangTruoc, useUngVienXepPhong } from '../../hooks/useKtx';
 import { usePhongTroList, useTaoPhongTro, useCapNhatPhongTro, useXoaPhongTro, usePhongTroThue, useTraPhongTro, useChuyenPhongTro, useSuaNgayVaoPhongTro, useHoaDonPhongTro, useHoaDonThangTruocPhongTro, useTaoHoaDonPhongTro } from '../../hooks/usePhongTro';
 import { useAuth } from '../../context/AuthContext';
 import { isEmbeddableMapUrl, normalizeMapUrl } from '../../constants/mapUrl';
@@ -11,16 +11,6 @@ function fmt(n) { return Number(n || 0).toLocaleString('vi-VN') + 'đ'; }
 function toMediaArray(v) {
   if (Array.isArray(v)) return v;
   return [];
-}
-
-function occupancy(soGiuong, soDangO, sucChua) {
-  const used = Number(soGiuong ?? 0);
-  const cap  = Number(sucChua ?? 1);
-  const pct  = used > 0 ? (soDangO ?? 0) / cap : 0;
-  if (pct === 0) return { label: 'Trống',    cls: 'empty', color: 'var(--text3)',  bg: 'rgba(84,88,112,0.12)',   border: 'var(--border)' };
-  if (pct >= 1)  return { label: 'Đầy',      cls: 'full',  color: 'var(--red)',    bg: 'rgba(255,95,114,0.1)',   border: 'rgba(255,95,114,0.3)' };
-  if (pct >= 0.7) return { label: 'Gần đầy', cls: 'high',  color: 'var(--amber)', bg: 'rgba(255,179,68,0.1)',   border: 'rgba(255,179,68,0.3)' };
-  return                 { label: 'Còn chỗ', cls: 'ok',    color: 'var(--accent)', bg: 'rgba(79,124,255,0.1)', border: 'rgba(79,124,255,0.3)' };
 }
 
 // ─── Modal thêm KTX ───────────────────────────────────────
@@ -119,7 +109,7 @@ function CachTinhTienField({ value, onChange }) {
 // ─── Modal thêm phòng ─────────────────────────────────────
 function AddPhongModal({ ktxId, onClose }) {
   const tao = useTaoPhong(ktxId);
-  const [form, setForm] = useState({ ten_phong: '', tang: '1', suc_chua: '6', tien_phong: '0', cach_tinh_tien: 'theo_phong', ghi_chu: '' });
+  const [form, setForm] = useState({ ten_phong: '', tang: '1', tien_phong: '0', cach_tinh_tien: 'theo_phong', ghi_chu: '' });
   const [err, setErr] = useState('');
 
   async function handle() {
@@ -129,7 +119,6 @@ function AddPhongModal({ ktxId, onClose }) {
       await tao.mutateAsync({
         ten_phong: form.ten_phong,
         tang: parseInt(form.tang, 10),
-        suc_chua: parseInt(form.suc_chua, 10),
         tien_phong: parseFloat(form.tien_phong),
         cach_tinh_tien: form.cach_tinh_tien,
         ghi_chu: form.ghi_chu || undefined,
@@ -144,7 +133,7 @@ function AddPhongModal({ ktxId, onClose }) {
         <div style={M.title}>Thêm phòng mới</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
           <CachTinhTienField value={form.cach_tinh_tien} onChange={(v) => setForm((f) => ({ ...f, cach_tinh_tien: v }))} />
-          {[['ten_phong','Tên phòng *','text'],['tang','Tầng','number'],['suc_chua','Sức chứa (giường)','number'],['tien_phong',nhanTienPhong(form.cach_tinh_tien),'number']].map(([k, lb, type]) => (
+          {[['ten_phong','Tên phòng *','text'],['tang','Tầng','number'],['tien_phong',nhanTienPhong(form.cach_tinh_tien),'number']].map(([k, lb, type]) => (
             <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label className="form-label">{lb}</label>
               <input className="form-input" type={type} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
@@ -171,7 +160,6 @@ function EditPhongModal({ phong, ktxId, onClose }) {
   const [form, setForm] = useState({
     ten_phong: phong.ten_phong ?? '',
     tang: String(phong.tang ?? 1),
-    suc_chua: String(phong.suc_chua ?? 6),
     tien_phong: String(phong.tien_phong ?? 0),
     cach_tinh_tien: phong.cach_tinh_tien ?? 'theo_phong',
     ghi_chu: phong.ghi_chu ?? '',
@@ -186,7 +174,6 @@ function EditPhongModal({ phong, ktxId, onClose }) {
         phongId: phong.id,
         ten_phong: form.ten_phong.trim(),
         tang: parseInt(form.tang, 10),
-        suc_chua: parseInt(form.suc_chua, 10),
         tien_phong: parseFloat(form.tien_phong),
         cach_tinh_tien: form.cach_tinh_tien,
         ghi_chu: form.ghi_chu || undefined,
@@ -201,7 +188,7 @@ function EditPhongModal({ phong, ktxId, onClose }) {
         <div style={M.title}>Sửa phòng — {phong.ten_phong}</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
           <CachTinhTienField value={form.cach_tinh_tien} onChange={(v) => setForm((f) => ({ ...f, cach_tinh_tien: v }))} />
-          {[['ten_phong','Tên phòng *','text'],['tang','Tầng','number'],['suc_chua','Sức chứa (giường)','number'],['tien_phong',nhanTienPhong(form.cach_tinh_tien),'number']].map(([k, lb, type]) => (
+          {[['ten_phong','Tên phòng *','text'],['tang','Tầng','number'],['tien_phong',nhanTienPhong(form.cach_tinh_tien),'number']].map(([k, lb, type]) => (
             <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label className="form-label">{lb}</label>
               <input className="form-input" type={type} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
@@ -211,9 +198,6 @@ function EditPhongModal({ phong, ktxId, onClose }) {
             <label className="form-label">Ghi chú</label>
             <input className="form-input" value={form.ghi_chu} onChange={(e) => setForm((f) => ({ ...f, ghi_chu: e.target.value }))} />
           </div>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 10 }}>
-          Tăng sức chứa sẽ tự thêm giường mới. Giảm sức chứa không xoá giường đã có người.
         </div>
         {err && <div style={M.err}>{err}</div>}
         <div style={M.actions}>
@@ -225,49 +209,9 @@ function EditPhongModal({ phong, ktxId, onClose }) {
   );
 }
 
-// ─── Modal sửa giường ─────────────────────────────────────
-function EditGiuongModal({ giuong, phongId, onClose }) {
-  const capNhat = useCapNhatGiuong(phongId);
-  const [form, setForm] = useState({ so_thu_tu: String(giuong.so_thu_tu ?? 1), ghi_chu: giuong.ghi_chu ?? '' });
-  const [err, setErr] = useState('');
-
-  async function handle() {
-    setErr('');
-    try {
-      await capNhat.mutateAsync({
-        giuongId: giuong.id,
-        so_thu_tu: parseInt(form.so_thu_tu, 10),
-        ghi_chu: form.ghi_chu || null,
-      });
-      onClose();
-    } catch (e) { setErr(e?.message ?? 'Lỗi'); }
-  }
-
-  return (
-    <div style={M.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div style={{ ...M.modal, maxWidth: 360 }}>
-        <div style={M.title}>Sửa giường {giuong.so_thu_tu}</div>
-        <div style={{ marginBottom: 10 }}>
-          <label className="form-label">Số thứ tự giường</label>
-          <input className="form-input" type="number" value={form.so_thu_tu} onChange={(e) => setForm((f) => ({ ...f, so_thu_tu: e.target.value }))} />
-        </div>
-        <div style={{ marginBottom: 10 }}>
-          <label className="form-label">Ghi chú</label>
-          <input className="form-input" value={form.ghi_chu} onChange={(e) => setForm((f) => ({ ...f, ghi_chu: e.target.value }))} placeholder="VD: giường tầng trên..." />
-        </div>
-        {err && <div style={M.err}>{err}</div>}
-        <div style={M.actions}>
-          <button className="btn-ghost" onClick={onClose}>Hủy</button>
-          <button className="btn-primary" onClick={handle} disabled={capNhat.isPending}>{capNhat.isPending ? 'Đang lưu...' : 'Lưu'}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Modal xếp giường ─────────────────────────────────────
-function XepGiuongModal({ giuong, phongId, onClose }) {
-  const xep = useXepGiuong(phongId);
+// ─── Modal xếp người vào phòng ────────────────────────────
+function XepPhongModal({ phong, onClose }) {
+  const xep = useXepPhong(phong.id);
   const [search, setSearch] = useState('');
   const { data: ungVienRes } = useUngVienXepPhong(search);
   const cnList = ungVienRes?.data ?? [];
@@ -279,7 +223,7 @@ function XepGiuongModal({ giuong, phongId, onClose }) {
     setErr('');
     if (!congNhanId) { setErr('Vui lòng chọn công nhân'); return; }
     try {
-      await xep.mutateAsync({ giuongId: giuong.id, cong_nhan_id: parseInt(congNhanId, 10), ngay_vao: ngayVao });
+      await xep.mutateAsync({ cong_nhan_id: parseInt(congNhanId, 10), ngay_vao: ngayVao });
       onClose();
     } catch (e) { setErr(e?.message ?? 'Lỗi'); }
   }
@@ -287,7 +231,8 @@ function XepGiuongModal({ giuong, phongId, onClose }) {
   return (
     <div style={M.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div style={M.modal}>
-        <div style={M.title}>Xếp giường {giuong.so_thu_tu}</div>
+        <div style={M.title}>Xếp người vào phòng {phong.ten_phong}</div>
+        <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 10 }}>Phòng đang có {phong.so_dang_o ?? 0} người.</div>
         <div style={{ marginBottom: 10 }}>
           <label className="form-label">Tìm công nhân chưa có chỗ ở *</label>
           <input
@@ -555,23 +500,20 @@ function HoaDonModal({ phong, onClose }) {
 }
 
 // ─── Modal chuyển phòng KTX ───────────────────────────────
-function ChuyenPhongKtxModal({ giuong, phong, onClose }) {
+function ChuyenPhongKtxModal({ nguoi, phong, onClose }) {
   const { data: ktxRes } = useKtxList();
   const ktxList = ktxRes?.data ?? [];
   const [selKtxId, setSelKtxId] = useState('');
   const [selPhongId, setSelPhongId] = useState('');
   const { data: phongRes } = usePhongList(selKtxId || null);
-  const phongList = phongRes?.data ?? [];
-  const { data: giuongRes } = useGiuongList(selPhongId || null);
-  const giuongListMoi = (giuongRes?.data ?? []).filter((g) => !g.cong_nhan_id);
-  const [selGiuongId, setSelGiuongId] = useState('');
+  const phongList = (phongRes?.data ?? []).filter((p) => p.id !== phong.id);
   const [ngayChuyen, setNgayChuyen] = useState(new Date().toISOString().split('T')[0]);
   const [err, setErr] = useState('');
   const chuyen = useChuyenPhongKtx(phong.id);
 
   const ngayChuyenDate = new Date(ngayChuyen);
-  const soNgay = giuong.ngay_vao
-    ? Math.max(0, Math.round((ngayChuyenDate - new Date(giuong.ngay_vao)) / 86_400_000))
+  const soNgay = nguoi.ngay_vao
+    ? Math.max(0, Math.round((ngayChuyenDate - new Date(nguoi.ngay_vao)) / 86_400_000))
     : 0;
   const soNgayThang = new Date(ngayChuyenDate.getFullYear(), ngayChuyenDate.getMonth() + 1, 0).getDate();
   // Ước tính phần tiền phòng của người này: theo phòng thì chia cho số người đang ở
@@ -582,9 +524,9 @@ function ChuyenPhongKtxModal({ giuong, phong, onClose }) {
 
   async function handle() {
     setErr('');
-    if (!selGiuongId) { setErr('Vui lòng chọn giường mới'); return; }
+    if (!selPhongId) { setErr('Vui lòng chọn phòng mới'); return; }
     try {
-      await chuyen.mutateAsync({ congNhanId: giuong.cong_nhan_id, giuong_id: parseInt(selGiuongId, 10), ngay_chuyen: ngayChuyen });
+      await chuyen.mutateAsync({ congNhanId: nguoi.cong_nhan_id, phong_id: parseInt(selPhongId, 10), ngay_chuyen: ngayChuyen });
       onClose();
     } catch (e) { setErr(e?.message ?? 'Lỗi'); }
   }
@@ -592,9 +534,9 @@ function ChuyenPhongKtxModal({ giuong, phong, onClose }) {
   return (
     <div style={M.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div style={{ ...M.modal, maxWidth: 520 }}>
-        <div style={M.title}>Chuyển phòng KTX — {giuong.cong_nhan_ten}</div>
+        <div style={M.title}>Chuyển phòng KTX — {nguoi.cong_nhan_ten}</div>
         <div style={{ background: 'var(--bg2)', borderRadius: 10, padding: '10px 14px', marginBottom: 14, fontSize: 12, color: 'var(--text2)' }}>
-          <span style={{ color: 'var(--text3)' }}>Đang ở:</span> Phòng <b>{phong.ten_phong}</b> · Giường {giuong.so_thu_tu} · Vào {giuong.ngay_vao ? new Date(giuong.ngay_vao).toLocaleDateString('vi-VN') : '—'}
+          <span style={{ color: 'var(--text3)' }}>Đang ở:</span> Phòng <b>{phong.ten_phong}</b> · Vào {nguoi.ngay_vao ? new Date(nguoi.ngay_vao).toLocaleDateString('vi-VN') : '—'}
         </div>
         <div style={{ marginBottom: 14 }}>
           <label className="form-label">Ngày chuyển phòng</label>
@@ -603,28 +545,18 @@ function ChuyenPhongKtxModal({ giuong, phong, onClose }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
           <div>
             <label className="form-label">Khu KTX mới</label>
-            <select className="form-input" value={selKtxId} onChange={(e) => { setSelKtxId(e.target.value); setSelPhongId(''); setSelGiuongId(''); }}>
+            <select className="form-input" value={selKtxId} onChange={(e) => { setSelKtxId(e.target.value); setSelPhongId(''); }}>
               <option value="">— Chọn khu —</option>
               {ktxList.map((k) => <option key={k.id} value={k.id}>{k.ten}</option>)}
             </select>
           </div>
           <div>
-            <label className="form-label">Phòng mới</label>
-            <select className="form-input" value={selPhongId} onChange={(e) => { setSelPhongId(e.target.value); setSelGiuongId(''); }} disabled={!selKtxId}>
+            <label className="form-label">Phòng mới *</label>
+            <select className="form-input" value={selPhongId} onChange={(e) => setSelPhongId(e.target.value)} disabled={!selKtxId}>
               <option value="">— Chọn phòng —</option>
-              {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} ({p.so_dang_o ?? 0}/{p.suc_chua})</option>)}
+              {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} · {p.so_dang_o ?? 0} người đang ở</option>)}
             </select>
           </div>
-        </div>
-        <div style={{ marginBottom: 14 }}>
-          <label className="form-label">Giường mới *</label>
-          <select className="form-input" value={selGiuongId} onChange={(e) => setSelGiuongId(e.target.value)} disabled={!selPhongId}>
-            <option value="">— Chọn giường trống —</option>
-            {giuongListMoi.map((g) => <option key={g.id} value={g.id}>Giường {g.so_thu_tu}{g.ghi_chu ? ` (${g.ghi_chu})` : ''}</option>)}
-          </select>
-          {selPhongId && giuongListMoi.length === 0 && (
-            <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 4 }}>Phòng này không còn giường trống</div>
-          )}
         </div>
         {soNgay > 0 && (
           <div style={M.preview}>
@@ -851,20 +783,23 @@ function HoaDonPhongTroModal({ phongTro, onClose }) {
   );
 }
 
-// ─── Chi tiết phòng ───────────────────────────────────────
-function PhongDetail({ phong, ktxId, isAdmin }) {
+// ─── Một phòng trong danh sách: thu lại hiện tổng số người, mở ra thấy ai ở ──
+// Không còn giường, không giới hạn số người: người quản lý tự xem phòng đang có
+// bao nhiêu người rồi quyết định xếp thêm.
+function PhongRow({ phong, ktxId, isAdmin, moRa, onToggle, onXoa }) {
   const navigate = useNavigate();
-  const { data: giuongRes } = useGiuongList(phong.id);
-  const giuongList = giuongRes?.data ?? [];
+  const { data: nguoiRes, isLoading } = useNguoiOPhong(moRa ? phong.id : null);
+  const nguoiList = nguoiRes?.data ?? [];
   const traPhong = useTraPhong(phong.id);
   const suaNgayVao = useSuaNgayVaoKtx(phong.id);
   const xoaThuePhong = useXoaThuePhong(phong.id);
-  const [xepModal, setXepModal] = useState(null);
-  const [editGiuong, setEditGiuong] = useState(null);
+  const [xepModal, setXepModal] = useState(false);
   const [editPhong, setEditPhong] = useState(false);
   const [hoaDonModal, setHoaDonModal] = useState(false);
-  const [chuyenModal, setChuyenModal] = useState(null); // giuong object
-  const [ngayVaoModal, setNgayVaoModal] = useState(null); // giuong object
+  const [chuyenModal, setChuyenModal] = useState(null); // người đang ở
+  const [ngayVaoModal, setNgayVaoModal] = useState(null); // người đang ở
+  const soNguoi = Number(phong.so_dang_o ?? 0);
+  const fmtNgay = (d) => (d ? new Date(d).toLocaleDateString('vi-VN') : '—');
 
   async function handleTra(tp) {
     if (!confirm(`Xác nhận trả phòng cho ${tp.cong_nhan_ten}?`)) return;
@@ -874,7 +809,7 @@ function PhongDetail({ phong, ktxId, isAdmin }) {
   // Gỡ = xếp nhầm, xoá hẳn bản ghi. Nói rõ khác biệt với "Trả" để không bấm nhầm.
   async function handleGo(tp) {
     const ok = confirm(
-      `Gỡ ${tp.cong_nhan_ten} khỏi giường ${tp.so_thu_tu}?\n\n`
+      `Gỡ ${tp.cong_nhan_ten} khỏi phòng ${phong.ten_phong}?\n\n`
       + 'Dùng khi xếp nhầm phòng: bản ghi bị XOÁ HẲN, không tính tiền phòng những ngày đã ở.\n'
       + 'Nếu công nhân thực sự đã ở rồi mới chuyển đi, hãy dùng nút "Trả" thay vì nút này.',
     );
@@ -882,75 +817,67 @@ function PhongDetail({ phong, ktxId, isAdmin }) {
     try {
       await xoaThuePhong.mutateAsync({ thuephongId: tp.thue_phong_id });
     } catch (e) {
-      alert(e?.message ?? 'Không gỡ được công nhân khỏi giường');
+      alert(e?.message ?? 'Không gỡ được công nhân khỏi phòng');
     }
   }
 
   return (
-    <div style={s.card}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <div>
-          <div style={s.cardTitle}>Phòng {phong.ten_phong}</div>
-          <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>
-            {phong.so_dang_o ?? 0}/{phong.suc_chua} giường · Tiền phòng: {fmt(phong.tien_phong)}/tháng
-          </div>
+    <div style={{ ...s.phongItem, borderColor: moRa ? 'rgba(79,124,255,0.4)' : 'var(--border)' }}>
+      <div style={s.phongHead} onClick={onToggle} role="button" aria-expanded={moRa}>
+        <span style={{ ...s.chevron, transform: moRa ? 'rotate(90deg)' : 'none' }}>▶</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text1)' }}>Phòng {phong.ten_phong}</div>
+          <div style={{ fontSize: 11, color: 'var(--text3)' }}>Tầng {phong.tang} · {fmt(phong.tien_phong)}/{phong.cach_tinh_tien === 'theo_dau_nguoi' ? 'người' : 'phòng'}/tháng</div>
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {isAdmin && <button className="btn-ghost" style={{ fontSize: 12 }} onClick={() => setEditPhong(true)}>✏️ Sửa phòng</button>}
-          <button className="btn-ghost" style={{ fontSize: 12 }} onClick={() => setHoaDonModal(true)}>💡 Hóa đơn</button>
+        <div style={{ ...s.soNguoi, color: soNguoi ? 'var(--accent)' : 'var(--text3)' }}>
+          {soNguoi}<span style={{ fontSize: 11, fontWeight: 400, marginLeft: 4 }}>người</span>
         </div>
+        {isAdmin && (
+          <button title="Xoá phòng" onClick={(e) => { e.stopPropagation(); onXoa(); }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--red)', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>🗑</button>
+        )}
       </div>
-      <div style={s.bedsGrid}>
-        {giuongList.map((g) => (
-          <div key={g.id} style={{
-            ...s.bed,
-            background: g.cong_nhan_id ? 'rgba(79,124,255,0.1)' : 'var(--bg3)',
-            border: `1px solid ${g.cong_nhan_id ? 'rgba(79,124,255,0.3)' : 'var(--border)'}`,
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: g.cong_nhan_id ? 'var(--accent)' : 'var(--text3)', marginBottom: 4 }}>Giường {g.so_thu_tu}</div>
-              {isAdmin && (
-                <button title="Sửa giường" onClick={() => setEditGiuong(g)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: 11, padding: 0, lineHeight: 1 }}>✏️</button>
-              )}
+
+      {moRa && (
+        <div style={{ padding: '4px 12px 12px' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0 8px' }}>
+            <button className="btn-primary" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => setXepModal(true)}>+ Xếp người vào phòng</button>
+            {isAdmin && <button className="btn-ghost" style={{ fontSize: 12 }} onClick={() => setEditPhong(true)}>✏️ Sửa phòng</button>}
+            <button className="btn-ghost" style={{ fontSize: 12 }} onClick={() => setHoaDonModal(true)}>💡 Hóa đơn</button>
+          </div>
+          {isLoading ? (
+            <div style={{ fontSize: 12, color: 'var(--text3)', padding: '6px 4px' }}>Đang tải...</div>
+          ) : nguoiList.length === 0 ? (
+            <div style={{ fontSize: 12, color: 'var(--text3)', padding: '6px 4px', fontStyle: 'italic' }}>Phòng chưa có ai ở</div>
+          ) : nguoiList.map((n) => (
+            <div key={n.thue_phong_id} className="ktx-nguoi-row">
+              <button style={s.bedName} onClick={() => navigate(`/cong-nhan/${n.cong_nhan_id}`)} title={n.cong_nhan_ten}>
+                {n.cong_nhan_ten}
+                {n.ho_so_tam && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--amber)', fontWeight: 600, textDecoration: 'none' }}>Hồ sơ tạm</span>}
+              </button>
+              <div className="ktx-nguoi-phu">
+                <span className="ktx-nguoi-ngay">
+                  Vào {fmtNgay(n.ngay_vao)}
+                  <button title="Sửa ngày vào" onClick={() => setNgayVaoModal(n)}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: 10, padding: '0 0 0 4px', lineHeight: 1 }}>✏️</button>
+                </span>
+                <span className="ktx-nguoi-cty" title={n.ten_cong_ty || ''}>{n.ten_cong_ty || 'Chưa có công ty'}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <button style={{ ...s.assignBtn, color: 'var(--accent)', borderColor: 'rgba(79,124,255,0.3)' }} onClick={() => setChuyenModal(n)}>⇄ Chuyển</button>
+                <button style={{ ...s.assignBtn, color: 'var(--red)', borderColor: 'rgba(255,95,114,0.3)' }} onClick={() => handleTra(n)}>↩ Trả</button>
+                <button title="Gỡ khỏi phòng (xếp nhầm)" style={{ ...s.assignBtn, color: 'var(--text3)', borderColor: 'var(--border2)' }} onClick={() => handleGo(n)}>🗑 Gỡ</button>
+              </div>
             </div>
-            {g.ghi_chu && <div style={{ fontSize: 10, color: 'var(--text3)', fontStyle: 'italic', marginBottom: 2 }}>{g.ghi_chu}</div>}
-            {g.cong_nhan_id ? (
-              <>
-                <button
-                  style={s.bedName}
-                  onClick={() => navigate(`/cong-nhan/${g.cong_nhan_id}`)}
-                  title={g.cong_nhan_ten}
-                >
-                  {g.cong_nhan_ten}
-                </button>
-                <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span>Vào: {g.ngay_vao ? new Date(g.ngay_vao).toLocaleDateString('vi-VN') : '—'}</span>
-                  <button title="Sửa ngày vào" onClick={() => setNgayVaoModal(g)}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: 10, padding: 0, lineHeight: 1 }}>✏️</button>
-                </div>
-                <div style={s.bedActions}>
-                  <button style={{ ...s.assignBtn, color: 'var(--accent)', borderColor: 'rgba(79,124,255,0.3)' }} onClick={() => setChuyenModal(g)}>⇄ Chuyển</button>
-                  <button style={{ ...s.assignBtn, color: 'var(--red)', borderColor: 'rgba(255,95,114,0.3)' }} onClick={() => handleTra(g)}>↩ Trả</button>
-                  <button title="Gỡ khỏi giường (xếp nhầm)" style={{ ...s.assignBtn, color: 'var(--text3)', borderColor: 'var(--border2)' }} onClick={() => handleGo(g)}>🗑 Gỡ</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: 11, color: 'var(--text3)', fontStyle: 'italic' }}>Trống</div>
-                <div style={s.bedActions}>
-                  <button style={s.assignBtn} onClick={() => setXepModal(g)}>+ Xếp</button>
-                </div>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-      {xepModal && <XepGiuongModal giuong={xepModal} phongId={phong.id} onClose={() => setXepModal(null)} />}
+          ))}
+        </div>
+      )}
+
+      {xepModal && <XepPhongModal phong={phong} onClose={() => setXepModal(false)} />}
       {ngayVaoModal && (
         <SuaNgayVaoModal
           tenCongNhan={ngayVaoModal.cong_nhan_ten}
-          moTaNoiO={`Phòng ${phong.ten_phong} · Giường ${ngayVaoModal.so_thu_tu}`}
+          moTaNoiO={`Phòng ${phong.ten_phong}`}
           ngayVaoHienTai={ngayVaoModal.ngay_vao}
           ngayRa={ngayVaoModal.ngay_ra}
           dangLuu={suaNgayVao.isPending}
@@ -958,8 +885,7 @@ function PhongDetail({ phong, ktxId, isAdmin }) {
           onClose={() => setNgayVaoModal(null)}
         />
       )}
-      {chuyenModal && <ChuyenPhongKtxModal giuong={chuyenModal} phong={phong} onClose={() => setChuyenModal(null)} />}
-      {editGiuong && <EditGiuongModal giuong={editGiuong} phongId={phong.id} onClose={() => setEditGiuong(null)} />}
+      {chuyenModal && <ChuyenPhongKtxModal nguoi={chuyenModal} phong={phong} onClose={() => setChuyenModal(null)} />}
       {editPhong && <EditPhongModal phong={phong} ktxId={ktxId} onClose={() => setEditPhong(false)} />}
       {hoaDonModal && <HoaDonModal phong={phong} onClose={() => setHoaDonModal(false)} />}
     </div>
@@ -989,7 +915,7 @@ export default function KTX({ forcePhongTro = false }) {
     setSearchParams((sp) => { const n = new URLSearchParams(sp); n.set('tab', v); return n; }, { replace: true });
   }
   const [selectedKtxId, setSelectedKtxId] = useState(null);
-  const [selectedPhongId, setSelectedPhongId] = useState(null);
+  const [phongMo, setPhongMo] = useState(() => new Set()); // id các phòng đang mở
   const [addKtxModal, setAddKtxModal] = useState(false);
   const [addPhongModal, setAddPhongModal] = useState(false);
   const [editKtxInfo, setEditKtxInfo] = useState(false);
@@ -1002,63 +928,22 @@ export default function KTX({ forcePhongTro = false }) {
 
   const { data: phongRes } = usePhongList(activeKtxId);
   const phongList = phongRes?.data ?? [];
-
-  const selectedPhong = phongList.find((p) => p.id === selectedPhongId) ?? null;
+  const tongNguoi = phongList.reduce((t, p) => t + Number(p.so_dang_o ?? 0), 0);
+  const togglePhong = (id) => setPhongMo((cu) => {
+    const moi = new Set(cu);
+    if (moi.has(id)) moi.delete(id); else moi.add(id);
+    return moi;
+  });
 
   useEffect(() => {
     setKtxMediaUrls(toMediaArray(selectedKtx?.media_urls));
   }, [selectedKtx?.id]);
 
-  // Phòng còn giường trống đưa lên đầu (nhiều giường trống trước); phòng đã đủ
-  // người xếp theo tầng như cũ. Thứ tự API: tầng → tên phòng, sort ổn định nên
-  // các phòng cùng số giường trống vẫn giữ thứ tự đó.
-  const soGiuongTrong = (p) => Math.max(0, Number(p.suc_chua ?? 0) - Number(p.so_dang_o ?? 0));
-  const phongConTrong = phongList
-    .filter((p) => soGiuongTrong(p) > 0)
-    .sort((a, b) => soGiuongTrong(b) - soGiuongTrong(a));
-  const phongDaDay = phongList.filter((p) => soGiuongTrong(p) === 0);
-  const floors = [...new Set(phongDaDay.map((p) => p.tang))].sort((a, b) => b - a);
-
-  const renderPhong = (p) => {
-    const occ = occupancy(p.so_giuong_thuc, p.so_dang_o, p.suc_chua);
-    const isSelected = selectedPhongId === p.id;
-    return (
-      <div
-        key={p.id}
-        onClick={() => setSelectedPhongId(isSelected ? null : p.id)}
-        style={{
-          ...s.roomCard,
-          background: occ.bg,
-          border: `1px solid ${isSelected ? occ.color : occ.border}`,
-          boxShadow: isSelected ? `0 0 0 2px ${occ.color}40` : 'none',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ ...s.roomId, color: occ.color }}>{p.ten_phong}</div>
-          {isAdmin && (
-            <button
-              title="Xoá phòng"
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (!window.confirm(`Xoá phòng "${p.ten_phong}"?`)) return;
-                try { await xoaPhong.mutateAsync(p.id); }
-                catch (er) { alert(er?.message ?? 'Lỗi'); }
-              }}
-              style={{ background: 'transparent', border: 'none',
-                color: 'var(--red)', cursor: 'pointer', fontSize: 12,
-                padding: 0, lineHeight: 1 }}
-            >🗑</button>
-          )}
-        </div>
-        <div style={{ fontSize: 18, fontWeight: 700, color: occ.color, fontFamily: "'JetBrains Mono', monospace" }}>
-          {p.so_dang_o ?? 0}<span style={{ fontSize: 11, fontWeight: 400 }}>/{p.suc_chua}</span>
-        </div>
-        <div style={{ ...s.roomLabel, color: occ.color }}>
-          {soGiuongTrong(p) > 0 ? `${occ.label} · còn ${soGiuongTrong(p)}` : occ.label}
-        </div>
-      </div>
-    );
-  };
+  async function xoaMotPhong(p) {
+    if (!window.confirm(`Xoá phòng "${p.ten_phong}"?`)) return;
+    try { await xoaPhong.mutateAsync(p.id); }
+    catch (er) { alert(er?.message ?? 'Lỗi'); }
+  }
 
   if (!coQuyenXem) {
     return (
@@ -1114,7 +999,7 @@ export default function KTX({ forcePhongTro = false }) {
           <div key={k.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <button
               style={{ ...s.kanTab, ...(activeKtxId === k.id ? s.kanTabActive : {}) }}
-              onClick={() => { setSelectedKtxId(k.id); setSelectedPhongId(null); }}
+              onClick={() => { setSelectedKtxId(k.id); setPhongMo(new Set()); }}
             >
               🏠 {k.ten}
             </button>
@@ -1143,7 +1028,7 @@ export default function KTX({ forcePhongTro = false }) {
           <div style={{ color: 'var(--text2)' }}>Chưa có khu KTX nào. Nhấn "+ Thêm khu" để tạo.</div>
         </div>
       ) : (
-        <div className="ktx-main">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={s.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div style={s.cardTitle}>Chi tiết khu KTX</div>
@@ -1188,55 +1073,27 @@ export default function KTX({ forcePhongTro = false }) {
             )}
           </div>
 
-          {/* Sơ đồ phòng */}
+          {/* Danh sách phòng: bấm vào phòng để xem ai đang ở */}
           <div style={s.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={s.cardTitle}>Sơ đồ phòng — {selectedKtx?.ten}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              <div>
+                <div style={s.cardTitle}>Danh sách phòng — {selectedKtx?.ten}</div>
+                <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>{phongList.length} phòng · {tongNguoi} người đang ở</div>
+              </div>
               <button className="btn-primary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => setAddPhongModal(true)}>+ Thêm phòng</button>
             </div>
 
             {phongList.length === 0 ? (
               <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text3)' }}>Chưa có phòng nào trong khu này</div>
             ) : (
-              <>
-                {phongConTrong.length > 0 && (
-                  <div style={s.floorSection}>
-                    <div style={s.floorLabel}>Còn giường trống · {phongConTrong.length} phòng</div>
-                    <div style={s.roomRow}>
-                      {phongConTrong.map((p) => renderPhong(p))}
-                    </div>
-                  </div>
-                )}
-                {floors.map((tang) => (
-                  <div key={tang} style={s.floorSection}>
-                    <div style={s.floorLabel}>Tầng {tang} · đã đủ người</div>
-                    <div style={s.roomRow}>
-                      {phongDaDay.filter((p) => p.tang === tang).map((p) => renderPhong(p))}
-                    </div>
-                  </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {phongList.map((p) => (
+                  <PhongRow key={p.id} phong={p} ktxId={activeKtxId} isAdmin={isAdmin}
+                    moRa={phongMo.has(p.id)} onToggle={() => togglePhong(p.id)} onXoa={() => xoaMotPhong(p)} />
                 ))}
-              </>
+              </div>
             )}
-
-            {/* Legend */}
-            <div style={s.legend}>
-              {[['var(--red)','Đầy'],['var(--amber)','Gần đầy'],['var(--accent)','Còn chỗ'],['var(--text3)','Trống']].map(([c, l]) => (
-                <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text2)' }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 3, background: c, display: 'inline-block' }} />{l}
-                </div>
-              ))}
-            </div>
           </div>
-
-          {/* Chi tiết phòng */}
-          {selectedPhong ? (
-            <PhongDetail phong={selectedPhong} ktxId={activeKtxId} isAdmin={isAdmin} />
-          ) : (
-            <div style={{ ...s.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 8, minHeight: 200 }}>
-              <div style={{ fontSize: 32 }}>🛏️</div>
-              <div style={{ fontSize: 13, color: 'var(--text2)' }}>Chọn một phòng để xem chi tiết</div>
-            </div>
-          )}
         </div>
       )}
 
@@ -1574,6 +1431,10 @@ const s = {
   kanTabActive: { background: 'rgba(79,124,255,0.1)', borderColor: 'rgba(79,124,255,0.4)', color: 'var(--accent)' },
   card:    { background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 14, padding: '18px 20px' },
   cardTitle:{ fontSize: 13, fontWeight: 700, color: 'var(--text1)' },
+  phongItem: { border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg2)' },
+  phongHead: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', cursor: 'pointer', userSelect: 'none' },
+  chevron: { fontSize: 10, color: 'var(--text3)', transition: 'transform 0.15s', width: 12 },
+  soNguoi: { fontSize: 18, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' },
   floorSection: { marginBottom: 16 },
   floorLabel: { fontSize: 10, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 },
   roomRow: { display: 'flex', gap: 10, flexWrap: 'wrap' },

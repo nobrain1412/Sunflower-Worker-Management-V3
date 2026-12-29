@@ -32,8 +32,8 @@ async function tinhChotTien(congNhanId, exec = db) {
 
   // Các phòng công nhân này ở trong tháng nghỉ (có thể >1 nếu đã chuyển phòng)
   const cuaToi = await exec.query(
-    `SELECT tp.id, g.phong_id
-       FROM thue_phong tp JOIN giuong g ON g.id = tp.giuong_id
+    `SELECT tp.id, tp.phong_id
+       FROM thue_phong tp
       WHERE tp.cong_nhan_id = $1 AND tp.ngay_vao <= $3 AND tp.ngay_ra >= $2
       ORDER BY tp.ngay_vao`,
     [congNhanId, startISO, ngayRa],
@@ -62,9 +62,8 @@ async function tinhChotTien(congNhanId, exec = db) {
     const occ = await exec.query(
       `SELECT tp.id, tp.ngay_vao, tp.ngay_ra
          FROM thue_phong tp
-         JOIN giuong g ON g.id = tp.giuong_id
          JOIN cong_nhan cn ON cn.id = tp.cong_nhan_id
-        WHERE g.phong_id = $1 AND tp.ngay_vao <= $3
+        WHERE tp.phong_id = $1 AND tp.ngay_vao <= $3
           AND (tp.ngay_ra IS NULL OR tp.ngay_ra >= $2)
           AND (cn.deleted_at IS NULL OR cn.id = $4)
         ORDER BY tp.id`,

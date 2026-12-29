@@ -1,12 +1,12 @@
 /**
  * Hồ sơ tạm ở KTX: người mới đến, chưa có trong hệ thống.
  *
- * - themNguoiTam: tạo hồ sơ tối thiểu (chỉ họ tên, trạng thái "đợi việc") và xếp giường
+ * - themNguoiTam: tạo hồ sơ tối thiểu (chỉ họ tên, trạng thái "đợi việc") và xếp phòng
  *   luôn trong cùng một transaction. Tiền phòng tính như mọi người ở khác vì lượt ở là
  *   một dòng thue_phong bình thường.
  * - ganHoSoTam: khi người đó đã có hồ sơ thật, chuyển mọi dữ liệu của hồ sơ tạm (lượt ở,
  *   danh sách đưa đón...) sang hồ sơ thật rồi ẩn hồ sơ tạm. Lượt ở giữ nguyên phòng,
- *   giường, ngày vào/ra nên tiền phòng của cả phòng không đổi.
+ *   ngày vào/ra nên tiền phòng của cả phòng không đổi.
  */
 const db = require('../utils/db');
 const { toIso, timChongLanNoiO, loiChongLan } = require('./noiOChungModel');
@@ -21,18 +21,18 @@ function ddmmyyyy(iso) {
   return `${d}/${m}/${y}`;
 }
 
-async function themNguoiTam({ hoTen, giuongId, ngayVao }) {
+async function themNguoiTam({ hoTen, soDienThoai = null, phongId, ngayVao }) {
   try {
     return await db.withTransaction(async (client) => {
       const cn = await client.query(
-        `INSERT INTO cong_nhan (ho_ten, trang_thai, trang_thai_noi_o, ho_so_tam, ghi_chu)
-         VALUES ($1, 'doi_viec', 'chua_co_phong', TRUE, 'Hồ sơ tạm thêm từ KTX, chờ gán vào hồ sơ thật')
-         RETURNING id, ho_ten`,
-        [hoTen],
+        `INSERT INTO cong_nhan (ho_ten, so_dien_thoai, trang_thai, trang_thai_noi_o, ho_so_tam, ghi_chu)
+         VALUES ($1, $2, 'doi_viec', 'chua_co_phong', TRUE, 'Hồ sơ tạm thêm từ KTX, chờ gán vào hồ sơ thật')
+         RETURNING id, ho_ten, so_dien_thoai`,
+        [hoTen, soDienThoai || null],
       );
       const nguoi = cn.rows[0];
-      const thuePhong = await ktxModel.xepGiuongTrongGiaoDich(client, nguoi.id, giuongId, ngayVao);
-      return { cong_nhan_id: nguoi.id, ho_ten: nguoi.ho_ten, thue_phong: thuePhong };
+      const thuePhong = await ktxModel.xepPhongTrongGiaoDich(client, nguoi.id, phongId, ngayVao);
+      return { cong_nhan_id: nguoi.id, ho_ten: nguoi.ho_ten, so_dien_thoai: nguoi.so_dien_thoai, thue_phong: thuePhong };
     });
   } catch (err) {
     throw doiLoiTrungThuePhong(err);

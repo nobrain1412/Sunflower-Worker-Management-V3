@@ -7,7 +7,7 @@
  *   - lượt cũ kết thúc NGÀY TRƯỚC ngày đổi (không sớm hơn ngày vào của nó),
  *   - lượt mới bắt đầu đúng ngày đổi,
  *   - lỗi ở bất kỳ bước nào → không thay đổi gì.
- * Đổi giường KTX → KTX dùng ktxModel.chuyenPhong; phòng trọ → phòng trọ dùng
+ * Đổi phòng KTX → KTX dùng ktxModel.chuyenPhong; phòng trọ → phòng trọ dùng
  * phongTroModel.chuyenPhongTro (giữ nguyên cách tính cũ của hai luồng đó).
  */
 const db = require('../utils/db');
@@ -21,7 +21,7 @@ const ddmmyyyy = (iso) => iso.split('-').reverse().join('/');
 /** Lượt ở đang mở của công nhân (khoá dòng). */
 async function luotDangO(client, congNhanId) {
   const ktx = await client.query(
-    `SELECT id, giuong_id, ngay_vao FROM thue_phong
+    `SELECT id, phong_id, ngay_vao FROM thue_phong
       WHERE cong_nhan_id = $1 AND ngay_ra IS NULL FOR UPDATE`,
     [congNhanId],
   );
@@ -35,9 +35,9 @@ async function luotDangO(client, congNhanId) {
 
 /**
  * @param {number} congNhanId
- * @param {{loai: 'ktx'|'phong_tro', giuongId?: number, phongTroId?: number, ngay: string}} p
+ * @param {{loai: 'ktx'|'phong_tro', phongId?: number, phongTroId?: number, ngay: string}} p
  */
-async function doiNoiO(congNhanId, { loai, giuongId = null, phongTroId = null, ngay }) {
+async function doiNoiO(congNhanId, { loai, phongId = null, phongTroId = null, ngay }) {
   try {
     return await db.withTransaction(async (client) => {
       const cn = await client.query(
@@ -94,10 +94,10 @@ async function doiNoiO(congNhanId, { loai, giuongId = null, phongTroId = null, n
 
       let moi;
       if (loai === 'ktx') {
-        await ktxModel.khoaVaKiemTraGiuong(client, giuongId, ngay);
+        await ktxModel.khoaVaKiemTraPhong(client, phongId);
         moi = await client.query(
-          `INSERT INTO thue_phong (cong_nhan_id, giuong_id, ngay_vao) VALUES ($1, $2, $3) RETURNING *`,
-          [congNhanId, giuongId, ngay],
+          `INSERT INTO thue_phong (cong_nhan_id, phong_id, ngay_vao) VALUES ($1, $2, $3) RETURNING *`,
+          [congNhanId, phongId, ngay],
         );
       } else {
         const pt = await client.query(`SELECT id FROM phong_tro WHERE id = $1`, [phongTroId]);

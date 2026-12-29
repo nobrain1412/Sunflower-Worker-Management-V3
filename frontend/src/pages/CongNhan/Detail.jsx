@@ -2,7 +2,7 @@ import { useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useCongNhanDetail, useCapNhatCongNhan, useNoiOCongNhan, useTongUngCongNhan, useNoiOTruyCap, useCongTyList, useVenders } from '../../hooks/useCongNhan';
 import { useGiaoDichCongNhan, useCapNhatHoanTien, useTaoGiaoDich } from '../../hooks/useTaiChinh';
-import { useLichSuPhong, usePhongList, useGiuongList } from '../../hooks/useKtx';
+import { useLichSuPhong, usePhongList } from '../../hooks/useKtx';
 import { useChamCongCongNhan } from '../../hooks/useChamCong';
 import { cellFromServer, summarize, detailText, cellColor, totalGio } from '../ChamCong/chamCongShared';
 import { useHoatDongCongNhan } from '../../hooks/useHoatDong';
@@ -228,13 +228,10 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
     nguoi_tuyen_id:   cn.nguoi_tuyen_id ? String(cn.nguoi_tuyen_id) : '',
     ktx_id:           noiOHienTai?.ktx?.ktx_id ? String(noiOHienTai.ktx.ktx_id) : '',
     phong_id:         noiOHienTai?.ktx?.phong_id ? String(noiOHienTai.ktx.phong_id) : '',
-    giuong_id:        noiOHienTai?.ktx?.giuong_id ? String(noiOHienTai.ktx.giuong_id) : '',
     phong_tro_id:     noiOHienTai?.phong_tro?.phong_tro_id ? String(noiOHienTai.phong_tro.phong_tro_id) : '',
   });
   const { data: phongRes } = usePhongList(form.ktx_id ? parseInt(form.ktx_id, 10) : null);
   const phongList = phongRes?.data ?? [];
-  const { data: giuongRes } = useGiuongList(form.phong_id ? parseInt(form.phong_id, 10) : null);
-  const giuongList = (giuongRes?.data ?? []).filter((g) => !g.cong_nhan_id || g.cong_nhan_id === cn.id);
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -337,14 +334,9 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
       if (name === 'trang_thai_noi_o') {
         next.ktx_id = '';
         next.phong_id = '';
-        next.giuong_id = '';
         next.phong_tro_id = '';
       }
-      if (name === 'ktx_id') {
-        next.phong_id = '';
-        next.giuong_id = '';
-      }
-      if (name === 'phong_id') next.giuong_id = '';
+      if (name === 'ktx_id') next.phong_id = '';
       return next;
     });
   }
@@ -363,7 +355,7 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
       }
       const payload = {};
       for (const [k, v] of Object.entries(form)) {
-        if (['ktx_id', 'phong_id', 'giuong_id', 'phong_tro_id', 'nguoi_tuyen_id'].includes(k)) continue;
+        if (['ktx_id', 'phong_id', 'phong_tro_id', 'nguoi_tuyen_id'].includes(k)) continue;
         payload[k] = v === '' ? null : v;
       }
       // Người tuyển: chỉ admin gửi, và chỉ khi thực sự đổi. Gửi lại giá trị cũ sẽ làm
@@ -387,17 +379,17 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
       // transaction ở backend. Không "trả chỗ cũ rồi xếp chỗ mới" bằng 2 lệnh
       // rời nữa: lệnh sau luôn bị chặn vì trùng ngày, công nhân mất chỗ ở.
       if (targetNoiO === 'ktx') {
-        if (!form.giuong_id) throw new Error('Vui lòng chọn cụ thể KTX / phòng / giường');
-        const giuongMoi = parseInt(form.giuong_id, 10);
-        const isSameBed = noiOHienTai?.ktx?.giuong_id && String(noiOHienTai.ktx.giuong_id) === String(form.giuong_id);
+        if (!form.phong_id) throw new Error('Vui lòng chọn cụ thể KTX và phòng');
+        const phongMoi = parseInt(form.phong_id, 10);
+        const isSamePhong = noiOHienTai?.ktx?.phong_id && String(noiOHienTai.ktx.phong_id) === String(form.phong_id);
         if (hadPhongTro) {
           // Phòng trọ → KTX
-          await api.post(`/noi-o/cong-nhan/${cn.id}/doi`, { loai: 'ktx', giuong_id: giuongMoi, ngay: today });
-        } else if (hadKtx && !isSameBed) {
-          // KTX → giường KTX khác
-          await api.post(`/ktx/cong-nhan/${cn.id}/chuyen-phong`, { giuong_id: giuongMoi, ngay_chuyen: today });
+          await api.post(`/noi-o/cong-nhan/${cn.id}/doi`, { loai: 'ktx', phong_id: phongMoi, ngay: today });
+        } else if (hadKtx && !isSamePhong) {
+          // KTX → phòng KTX khác
+          await api.post(`/ktx/cong-nhan/${cn.id}/chuyen-phong`, { phong_id: phongMoi, ngay_chuyen: today });
         } else if (!hadKtx) {
-          await api.post(`/ktx/giuong/${giuongMoi}/xep`, { cong_nhan_id: cn.id, ngay_vao: today });
+          await api.post(`/ktx/phong/${phongMoi}/xep`, { cong_nhan_id: cn.id, ngay_vao: today });
         }
       }
       if (targetNoiO === 'phong_tro') {
@@ -628,14 +620,7 @@ function EditModal({ cn, onClose, noiOHienTai, isAdmin }) {
                 <label className="form-label">Phòng</label>
                 <select className="form-input" name="phong_id" value={form.phong_id} onChange={handleChange} disabled={!form.ktx_id || !isAdmin}>
                   <option value="">— Chọn phòng —</option>
-                  {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} (Tầng {p.tang})</option>)}
-                </select>
-              </div>
-              <div style={{ ...m.fieldWrap, gridColumn: 'span 2' }}>
-                <label className="form-label">Giường</label>
-                <select className="form-input" name="giuong_id" value={form.giuong_id} onChange={handleChange} disabled={!form.phong_id || !isAdmin}>
-                  <option value="">— Chọn giường —</option>
-                  {giuongList.map((g) => <option key={g.id} value={g.id}>Giường {g.so_thu_tu}</option>)}
+                  {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} (Tầng {p.tang}) · {p.so_dang_o ?? 0} người</option>)}
                 </select>
               </div>
             </>
@@ -846,7 +831,7 @@ export default function CongNhanDetail() {
             {(currentRoom || phongTroNow) && (
               <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--text2)' }}>
                 🏠 {currentRoom
-                  ? `${currentRoom.ktx_ten} / ${currentRoom.ten_phong} - G.${currentRoom.so_thu_tu}`
+                  ? `${currentRoom.ktx_ten} / ${currentRoom.ten_phong}`
                   : `${phongTroNow.ten}${phongTroNow.dia_chi ? ` (${phongTroNow.dia_chi})` : ''}`}
               </span>
             )}
@@ -1023,7 +1008,6 @@ export default function CongNhanDetail() {
               <Field label="Loại" value="🏠 Ký túc xá" />
               <Field label="Khu" value={currentRoom.ktx_ten} />
               <Field label="Phòng" value={currentRoom.ten_phong} />
-              <Field label="Giường số" value={currentRoom.so_thu_tu} />
               <Field label="Ngày vào" value={currentRoom.ngay_vao ? new Date(currentRoom.ngay_vao).toLocaleDateString('vi-VN') : null} />
               <Field label="Ngày ra">
                 <span style={{ fontSize: 13, color: currentRoom.ngay_ra ? 'var(--text1)' : 'var(--green)', fontWeight: 500 }}>
@@ -1054,7 +1038,7 @@ export default function CongNhanDetail() {
               <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {ktxList.map((k) => (
                   <div key={k.id} style={{ fontSize: 12, color: 'var(--text2)', display: 'flex', gap: 8 }}>
-                    <span>{k.ktx_ten} / {k.ten_phong} - G.{k.so_thu_tu}</span>
+                    <span>{k.ktx_ten} / {k.ten_phong}</span>
                     <span style={{ color: 'var(--text3)' }}>
                       {new Date(k.ngay_vao).toLocaleDateString('vi-VN')} →
                       {k.ngay_ra ? new Date(k.ngay_ra).toLocaleDateString('vi-VN') : 'nay'}

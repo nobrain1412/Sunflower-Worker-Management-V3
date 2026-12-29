@@ -20,7 +20,7 @@ const congNgay = (iso, n) => {
 const TRANG_THAI = { cho: ['Chờ đưa', 'var(--amber)'], da_dua: ['Đã đưa', 'var(--green)'], huy: ['Đã huỷ', 'var(--text3)'] };
 
 function choO(r) {
-  if (r.ten_phong) return `P.${r.ten_phong}${r.so_giuong ? ` · giường ${r.so_giuong}` : ''} (${r.ktx_ten})`;
+  if (r.ten_phong) return `P.${r.ten_phong} (${r.ktx_ten})`;
   if (r.phong_tro_ten) return `Phòng trọ ${r.phong_tro_ten}`;
   return 'Chưa có phòng';
 }

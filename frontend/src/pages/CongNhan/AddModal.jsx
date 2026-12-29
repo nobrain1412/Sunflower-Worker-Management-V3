@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useTaoMoiCongNhan, useCongTyList, useVenders, useNoiOTruyCap } from '../../hooks/useCongNhan';
-import { usePhongList, useGiuongList } from '../../hooks/useKtx';
+import { usePhongList } from '../../hooks/useKtx';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../hooks/useApi';
 import DuplicateCccdResolver from '../../components/DuplicateCccdResolver';
@@ -24,7 +24,6 @@ const INIT = {
   trang_thai_noi_o: 'chua_co_phong',
   ktx_id: '',
   phong_id: '',
-  giuong_id: '',
   phong_tro_id: '',
   muon_xe: false, loai_xe: '',
   ma_van_tay: '',
@@ -60,7 +59,7 @@ export default function AddCongNhanModal({ onClose }) {
   const [form, setForm]     = useState(() => ({ ...INIT }));
   const [errors, setErrors] = useState({});
   const [done, setDone]     = useState(false);
-  // Công nhân đã tạo xong nhưng xếp chỗ ở lỗi (vd giường vừa có người): không
+  // Công nhân đã tạo xong nhưng xếp chỗ ở lỗi (vd phòng vừa ngừng hoạt động): không
   // để form ở trạng thái "lưu lại" vì lưu lại sẽ báo trùng CCCD.
   const [loiNoiO, setLoiNoiO] = useState(null);
   // Thông tin CN trùng CCCD (đã tồn tại) trả về từ backend để hỏi cách xử lý
@@ -73,8 +72,6 @@ export default function AddCongNhanModal({ onClose }) {
   const noiOTruyCap = useNoiOTruyCap().data?.data ?? { ktx: [], phong_tro: [] };
   const { data: phongRes } = usePhongList(form.ktx_id ? parseInt(form.ktx_id, 10) : null);
   const phongList = phongRes?.data ?? [];
-  const { data: giuongRes } = useGiuongList(form.phong_id ? parseInt(form.phong_id, 10) : null);
-  const giuongList = (giuongRes?.data ?? []).filter((g) => !g.cong_nhan_id);
 
   // Quản lý chỉ thấy công ty mình quản lý
   const congTyOptions = useMemo(() => {
@@ -92,14 +89,9 @@ export default function AddCongNhanModal({ onClose }) {
       if (name === 'trang_thai_noi_o') {
         next.ktx_id = '';
         next.phong_id = '';
-        next.giuong_id = '';
         next.phong_tro_id = '';
       }
-      if (name === 'ktx_id') {
-        next.phong_id = '';
-        next.giuong_id = '';
-      }
-      if (name === 'phong_id') next.giuong_id = '';
+      if (name === 'ktx_id') next.phong_id = '';
       return next;
     });
     if (errors[name]) setErrors((er) => ({ ...er, [name]: '' }));
@@ -143,7 +135,7 @@ export default function AddCongNhanModal({ onClose }) {
      'ngan_hang','so_tai_khoan','ten_chu_tk','ma_van_tay','bo_phan']
       .forEach((k) => { if (form[k]) payload[k] = form[k]; });
     payload.cccd_da_tra = !!form.cccd_da_tra;
-    // KTX/phòng trọ sẽ được gán qua API riêng bên dưới (xepGiuong/ganCongNhan),
+    // KTX/phòng trọ sẽ được gán qua API riêng bên dưới (xếp phòng KTX / thuê phòng trọ),
     // API đó yêu cầu CN phải ở trạng thái 'chua_co_phong' trước khi gán.
     payload.trang_thai_noi_o = ['ktx', 'phong_tro'].includes(form.trang_thai_noi_o)
       ? 'chua_co_phong'
@@ -171,8 +163,8 @@ export default function AddCongNhanModal({ onClose }) {
       setErrors({ submit: 'Trạng thái "Đang làm" / "Mới vào" bắt buộc phải chọn công ty' });
       return;
     }
-    if (form.trang_thai_noi_o === 'ktx' && !form.giuong_id) {
-      setErrors({ submit: 'Vui lòng chọn cụ thể KTX / phòng / giường' });
+    if (form.trang_thai_noi_o === 'ktx' && !form.phong_id) {
+      setErrors({ submit: 'Vui lòng chọn cụ thể KTX và phòng' });
       return;
     }
     if (form.trang_thai_noi_o === 'phong_tro' && !form.phong_tro_id) {
@@ -204,8 +196,8 @@ export default function AddCongNhanModal({ onClose }) {
     const ngayVao = payload.ngay_vao_lam || new Date().toISOString().split('T')[0];
     let canhBao = null;
     try {
-      if (congNhanId && form.trang_thai_noi_o === 'ktx' && form.giuong_id) {
-        await api.post(`/ktx/giuong/${parseInt(form.giuong_id, 10)}/xep`, {
+      if (congNhanId && form.trang_thai_noi_o === 'ktx' && form.phong_id) {
+        await api.post(`/ktx/phong/${parseInt(form.phong_id, 10)}/xep`, {
           cong_nhan_id: congNhanId,
           ngay_vao: ngayVao,
         });
@@ -232,7 +224,7 @@ export default function AddCongNhanModal({ onClose }) {
           <div style={sc.sub}>Công nhân <b>{form.ho_ten}</b> đã được thêm vào hệ thống</div>
           {loiNoiO && (
             <div style={{ ...sc.sub, color: '#b45309', marginTop: 8 }}>
-              {loiNoiO}. Mở hồ sơ công nhân để chọn giường hoặc phòng khác, không cần thêm lại.
+              {loiNoiO}. Mở hồ sơ công nhân để chọn phòng khác, không cần thêm lại.
             </div>
           )}
           <div style={sc.actions}>
@@ -340,13 +332,7 @@ export default function AddCongNhanModal({ onClose }) {
                 <FormField label="Phòng">
                   <select className="form-input" name="phong_id" value={form.phong_id} onChange={handleChange} disabled={!form.ktx_id}>
                     <option value="">— Chọn phòng —</option>
-                    {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} (Tầng {p.tang})</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Giường" style={{ gridColumn: 'span 2' }}>
-                  <select className="form-input" name="giuong_id" value={form.giuong_id} onChange={handleChange} disabled={!form.phong_id}>
-                    <option value="">— Chọn giường trống —</option>
-                    {giuongList.map((g) => <option key={g.id} value={g.id}>Giường {g.so_thu_tu}</option>)}
+                    {phongList.map((p) => <option key={p.id} value={p.id}>{p.ten_phong} (Tầng {p.tang}) · {p.so_dang_o ?? 0} người</option>)}
                   </select>
                 </FormField>
               </>

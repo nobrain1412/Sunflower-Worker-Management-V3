@@ -1,5 +1,5 @@
 /**
- * KTX routes — ky_tuc_xa, phong, giuong, thue_phong, hoa_don_ktx
+ * KTX routes — ky_tuc_xa, phong, thue_phong, hoa_don_ktx (xếp người theo phòng, không còn giường)
  */
 const { Router } = require('express');
 const { z } = require('zod');
@@ -75,7 +75,6 @@ const phongSchema = z.object({
   ktx_id:    z.number().int().positive(),
   ten_phong: z.string().min(1).max(20),
   tang:      z.number().int().min(1).max(50).optional(),
-  suc_chua:  z.number().int().min(1).max(20).optional(),
   tien_phong: z.number().nonnegative().optional(),
   // theo_phong: tien_phong là giá cả phòng/tháng; theo_dau_nguoi: giá mỗi người/tháng
   cach_tinh_tien: z.enum(['theo_phong', 'theo_dau_nguoi']).optional(),
@@ -108,24 +107,11 @@ router.delete('/phong/:phongId', requireKtxAccess, asyncWrapper(async (req, res)
   sendSuccess(res, null, 'Đã xoá phòng');
 }));
 
-// ─── GIUONG (xem chi tiết phòng) ──────────────────────────
-router.get('/phong/:phongId/giuong', requireKtxAccess, asyncWrapper(async (req, res) => {
-  const data = await ktxModel.findGiuongByPhong(toPositiveInt(req.params.phongId, 'ID phòng'));
+// ─── NGƯỜI ĐANG Ở TRONG PHÒNG ─────────────────────────────
+router.get('/phong/:phongId/nguoi', requireKtxAccess, asyncWrapper(async (req, res) => {
+  const data = await ktxModel.findNguoiOByPhong(toPositiveInt(req.params.phongId, 'ID phòng'));
   sendSuccess(res, data);
 }));
-
-// Sửa thông tin giường (số thứ tự, ghi chú)
-router.put('/giuong/:giuongId', requireKtxAccess,
-  validate(z.object({
-    so_thu_tu: z.number().int().min(1).max(50).optional(),
-    ghi_chu:   z.string().max(200).nullable().optional(),
-  })),
-  asyncWrapper(async (req, res) => {
-    const data = await ktxModel.updateGiuong(toPositiveInt(req.params.giuongId, 'ID giường'), req.validatedBody);
-    if (!data) { const e = new Error('Không tìm thấy giường'); e.statusCode = 404; throw e; }
-    sendSuccess(res, data, 'Cập nhật giường thành công');
-  }),
-);
 
 // ─── THUE_PHONG ────────────────────────────────────────────
 const xepSchema = z.object({
@@ -133,24 +119,24 @@ const xepSchema = z.object({
   ngay_vao:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày vào không hợp lệ (định dạng YYYY-MM-DD)'),
 });
 
-router.post('/giuong/:giuongId/xep', requireKtxAccess,
+router.post('/phong/:phongId/xep', requireKtxAccess,
   validate(xepSchema),
   asyncWrapper(async (req, res) => {
-    const data = await ktxModel.xepGiuong(
+    const data = await ktxModel.xepPhong(
       req.validatedBody.cong_nhan_id,
-      toPositiveInt(req.params.giuongId, 'ID giường'),
+      toPositiveInt(req.params.phongId, 'ID phòng'),
       req.validatedBody.ngay_vao,
     );
-    sendCreated(res, data, 'Xếp giường thành công');
+    sendCreated(res, data, 'Xếp phòng thành công');
   }),
 );
 
-// Gỡ công nhân bị xếp nhầm giường: XOÁ bản ghi thuê phòng, không giữ lịch sử.
+// Gỡ công nhân bị xếp nhầm phòng: XOÁ bản ghi thuê phòng, không giữ lịch sử.
 // Khác "trả phòng" (PUT .../tra) vốn chốt ngày ra để tính tiền.
 router.delete('/thue-phong/:id', requireKtxAccess, asyncWrapper(async (req, res) => {
   const data = await ktxModel.xoaThuePhong(toPositiveInt(req.params.id, 'ID thuê phòng'));
   if (!data) { const e = new Error('Không tìm thấy bản ghi thuê phòng'); e.statusCode = 404; throw e; }
-  sendSuccess(res, null, 'Đã gỡ công nhân khỏi giường');
+  sendSuccess(res, null, 'Đã gỡ công nhân khỏi phòng');
 }));
 
 // Sửa ngày vào của 1 lượt ở (kể cả lượt đã trả phòng) — sửa dữ liệu nhập sai.
@@ -184,13 +170,13 @@ router.put('/thue-phong/:id/tra', requireKtxAccess,
 // Chuyển phòng KTX (đóng thue_phong hiện tại + mở thue_phong mới, trạng thái vẫn 'ktx')
 router.post('/cong-nhan/:congNhanId/chuyen-phong', requireKtxAccess,
   validate(z.object({
-    giuong_id:   z.number().int().positive(),
+    phong_id:    z.number().int().positive(),
     ngay_chuyen: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày chuyển không hợp lệ (YYYY-MM-DD)'),
   })),
   asyncWrapper(async (req, res) => {
     const data = await ktxModel.chuyenPhong(
       toPositiveInt(req.params.congNhanId, 'ID công nhân'),
-      req.validatedBody.giuong_id,
+      req.validatedBody.phong_id,
       req.validatedBody.ngay_chuyen,
     );
     sendSuccess(res, data, 'Chuyển phòng KTX thành công');
@@ -266,22 +252,31 @@ router.get('/nhanh/tim', requireKtxAccess, asyncWrapper(async (req, res) => {
   sendSuccess(res, await ktxModel.timNhanh(req.query.q, req.query.limit));
 }));
 
-router.get('/nhanh/giuong-trong', requireKtxAccess, asyncWrapper(async (req, res) => {
+// Không đặt là /nhanh/phong: route '/:ktxId/phong' ở trên sẽ bắt mất (ktxId = 'nhanh')
+router.get('/nhanh/danh-sach-phong', requireKtxAccess, asyncWrapper(async (req, res) => {
   const ktxId = req.query.ktx_id ? toPositiveInt(req.query.ktx_id, 'ID KTX') : null;
-  sendSuccess(res, await ktxModel.giuongTrong(ktxId));
+  sendSuccess(res, await ktxModel.phongDangHoatDong(ktxId));
 }));
 
-// Người mới đến chưa có trong hệ thống: chỉ cần họ tên + giường (hồ sơ tạm)
+// Người mới đến chưa có trong hệ thống: chỉ cần họ tên + phòng (hồ sơ tạm)
 router.post('/nhanh/nguoi-tam', requireKtxAccess,
   validate(z.object({
     ho_ten:   z.string().trim().min(2, 'Họ tên ít nhất 2 ký tự').max(100),
-    giuong_id: z.number().int().positive(),
+    // Không bắt buộc; chỉ nhận chữ số, có thể bắt đầu bằng +
+    // Không bắt buộc. Bỏ dấu cách / chấm / gạch rồi lưu chữ số (cột cong_nhan.so_dien_thoai dài 15)
+    so_dien_thoai: z.preprocess(
+      (v) => (typeof v === 'string' ? v.replace(/[\s.-]/g, '') : v),
+      z.string().regex(/^\+?\d{8,14}$/, 'Số điện thoại không hợp lệ').optional().or(z.literal('')).nullable(),
+    ),
+    phong_id: z.number().int().positive(),
     ngay_vao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày vào không hợp lệ (định dạng YYYY-MM-DD)'),
   })),
   asyncWrapper(async (req, res) => {
     const b = req.validatedBody;
-    const data = await hoSoTamModel.themNguoiTam({ hoTen: b.ho_ten, giuongId: b.giuong_id, ngayVao: b.ngay_vao });
-    sendCreated(res, data, 'Đã thêm người mới và xếp giường');
+    const data = await hoSoTamModel.themNguoiTam({
+      hoTen: b.ho_ten, soDienThoai: b.so_dien_thoai || null, phongId: b.phong_id, ngayVao: b.ngay_vao,
+    });
+    sendCreated(res, data, 'Đã thêm người mới và xếp phòng');
   }),
 );
 

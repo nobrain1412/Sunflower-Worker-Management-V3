@@ -663,3 +663,23 @@ body.sheet-open .bottom-nav-wrap nav {
   .sf-policy-grid { grid-template-columns: minmax(0, 1fr); }
   .sf-policy-toc { display: none !important; }
 }
+
+/* KTX: danh sách người trong phòng. Máy tính: tên · ngày vào · công ty · nút trên
+   một dòng. Điện thoại: tên ở dòng trên, ngày vào + công ty chữ nhỏ ở dòng dưới. */
+.ktx-nguoi-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.6fr) 120px minmax(100px, 1.2fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--border);
+}
+.ktx-nguoi-row .ktx-nguoi-phu { display: contents; }
+.ktx-nguoi-row .ktx-nguoi-ngay,
+.ktx-nguoi-row .ktx-nguoi-cty { font-size: 12px; color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 768px) {
+  .ktx-nguoi-row { grid-template-columns: 1fr; gap: 4px; }
+  .ktx-nguoi-row .ktx-nguoi-phu { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ktx-nguoi-row .ktx-nguoi-ngay,
+  .ktx-nguoi-row .ktx-nguoi-cty { font-size: 11px; color: var(--text3); white-space: normal; }
+}

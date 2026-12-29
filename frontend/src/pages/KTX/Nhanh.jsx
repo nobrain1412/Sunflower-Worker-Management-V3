@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTimNhanh, useGiuongTrong, useXepNhanh, useTraNhanh, useChuyenNhanh } from '../../hooks/useKtx';
+import { useTimNhanh, useKtxList, usePhongNhanh, useXepNhanh, useTraNhanh, useChuyenNhanh } from '../../hooks/useKtx';
 import api from '../../hooks/useApi';
 
 function homNayVN() {
@@ -14,26 +14,46 @@ const fmtNgay = (v) => { if (!v) return ''; const [y, m, d] = String(v).slice(0,
 const fmtTien = (n) => `${Number(n || 0).toLocaleString('vi-VN')}đ`;
 const TT = { dang_lam: 'Đang làm', moi_vao: 'Mới vào', nghi_phep: 'Nghỉ phép', nghi_viec: 'Đã nghỉ việc', doi_viec: 'Đợi việc', cho_duyet: 'Chờ duyệt' };
 
-function ChonGiuong({ value, onChange }) {
-  const { data, isLoading } = useGiuongTrong(null);
-  const ds = data?.data ?? [];
-  if (isLoading) return <div style={S.note}>Đang tải giường trống...</div>;
-  if (!ds.length) return <div style={{ ...S.note, color: 'var(--amber)' }}>Không còn giường trống nào.</div>;
+// Chọn KTX trước, rồi chọn phòng trong KTX đó (không còn giường, không giới hạn
+// số người: mỗi phòng hiện số người đang ở để người quản lý tự quyết).
+// value / onChange là id phòng; boQuaPhongId ẩn phòng đang ở khi chuyển phòng.
+function ChonPhong({ value, onChange, boQuaPhongId = null }) {
+  const { data: ktxRes, isLoading: dangTaiKtx } = useKtxList();
+  const dsKtx = ktxRes?.data ?? [];
+  const [ktxId, setKtxId] = useState('');
+  const ktxChon = ktxId || (dsKtx.length === 1 ? String(dsKtx[0].id) : '');
+  const { data: phongRes, isLoading: dangTaiPhong } = usePhongNhanh(ktxChon ? Number(ktxChon) : null);
+  const dsPhong = (phongRes?.data ?? []).filter((p) => p.phong_id !== boQuaPhongId);
+
+  if (dangTaiKtx) return <div style={S.note}>Đang tải danh sách KTX...</div>;
+  if (!dsKtx.length) return <div style={{ ...S.note, color: 'var(--amber)' }}>Chưa có khu KTX nào.</div>;
   return (
-    <select className="form-input" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">— Chọn giường trống —</option>
-      {ds.map((g) => (
-        <option key={g.giuong_id} value={g.giuong_id}>
-          {g.ktx_ten} · P.{g.ten_phong} · giường {g.so_thu_tu} (còn {g.suc_chua - g.so_dang_o})
-        </option>
-      ))}
-    </select>
+    <div style={{ display: 'grid', gap: 8 }}>
+      <select className="form-input" value={ktxChon} onChange={(e) => { setKtxId(e.target.value); onChange(''); }}>
+        <option value="">— Chọn KTX —</option>
+        {dsKtx.map((k) => <option key={k.id} value={k.id}>{k.ten}</option>)}
+      </select>
+      {ktxChon && (
+        dangTaiPhong ? <div style={S.note}>Đang tải phòng...</div>
+          : !dsPhong.length ? <div style={{ ...S.note, color: 'var(--amber)' }}>KTX này chưa có phòng nào.</div>
+            : (
+              <select className="form-input" value={value} onChange={(e) => onChange(e.target.value)}>
+                <option value="">— Chọn phòng —</option>
+                {dsPhong.map((p) => (
+                  <option key={p.phong_id} value={p.phong_id}>
+                    P.{p.ten_phong} · tầng {p.tang} · {p.so_dang_o} người đang ở
+                  </option>
+                ))}
+              </select>
+            )
+      )}
+    </div>
   );
 }
 
 function ThaoTac({ cn, onXong }) {
   const [che, setChe] = useState(null); // 'xep' | 'tra' | 'chuyen'
-  const [giuong, setGiuong] = useState('');
+  const [phong, setPhong] = useState('');
   const [ngay, setNgay] = useState(homNayVN());
   const [err, setErr] = useState('');
   const xep = useXepNhanh();
@@ -47,18 +67,18 @@ function ThaoTac({ cn, onXong }) {
     setErr('');
     try {
       if (che === 'xep') {
-        if (!giuong) { setErr('Chọn giường trước'); return; }
-        const r = await xep.mutateAsync({ giuongId: Number(giuong), cong_nhan_id: cn.id, ngay_vao: ngay });
+        if (!phong) { setErr('Chọn KTX và phòng trước'); return; }
+        const r = await xep.mutateAsync({ phongId: Number(phong), cong_nhan_id: cn.id, ngay_vao: ngay });
         const nhac = r?.data?.nhac_dua_don;
-        onXong(`Đã xếp ${cn.ho_ten} vào giường.${nhac ? ` Đã thêm vào danh sách đưa đi phỏng vấn ngày ${fmtNgay(nhac.ngay)}.` : ''}`);
+        onXong(`Đã xếp ${cn.ho_ten} vào phòng.${nhac ? ` Đã thêm vào danh sách đưa đi phỏng vấn ngày ${fmtNgay(nhac.ngay)}.` : ''}`);
       } else if (che === 'tra') {
         const r = await tra.mutateAsync({ thuephongId: cn.thue_phong_id, ngay_ra: ngay });
         const ct = r?.data?.chot_tien;
         onXong(`Đã trả phòng cho ${cn.ho_ten}.${ct ? ` Tiền KTX tháng ${ct.thang}: ${fmtTien(ct.tong)}${ct.thieu_hoa_don ? ' (chưa gồm điện nước vì chưa nhập hoá đơn)' : ''}.` : ''}`);
       } else if (che === 'chuyen') {
-        if (!giuong) { setErr('Chọn giường mới trước'); return; }
-        await chuyen.mutateAsync({ congNhanId: cn.id, giuong_id: Number(giuong), ngay_chuyen: ngay });
-        onXong(`Đã chuyển ${cn.ho_ten} sang giường mới.`);
+        if (!phong) { setErr('Chọn KTX và phòng mới trước'); return; }
+        await chuyen.mutateAsync({ congNhanId: cn.id, phong_id: Number(phong), ngay_chuyen: ngay });
+        onXong(`Đã chuyển ${cn.ho_ten} sang phòng mới.`);
       }
       setChe(null);
     } catch (e) { setErr(e?.message ?? 'Lỗi'); }
@@ -75,7 +95,9 @@ function ThaoTac({ cn, onXong }) {
       )}
       {che && (
         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {(che === 'xep' || che === 'chuyen') && <ChonGiuong value={giuong} onChange={setGiuong} />}
+          {(che === 'xep' || che === 'chuyen') && (
+            <ChonPhong value={phong} onChange={setPhong} boQuaPhongId={che === 'chuyen' ? cn.phong_id : null} />
+          )}
           <label className="form-label">
             {che === 'xep' ? 'Ngày vào' : che === 'tra' ? 'Ngày ra' : 'Ngày chuyển'}
             <input className="form-input" type="date" value={ngay} onChange={(e) => setNgay(e.target.value)} />
@@ -92,7 +114,7 @@ function ThaoTac({ cn, onXong }) {
   );
 }
 
-// Người mới đến CHƯA có trong hệ thống: chỉ cần tên + giường. Lưu thành "hồ sơ tạm",
+// Người mới đến CHƯA có trong hệ thống: chỉ cần tên + phòng (số điện thoại tuỳ chọn). Lưu thành "hồ sơ tạm",
 // sau này khi người đó có hồ sơ thật thì bấm "Gán vào hồ sơ" để chuyển lượt ở sang.
 function goiYTen(q) {
   const t = (q || '').trim();
@@ -102,7 +124,8 @@ function goiYTen(q) {
 function ThemNguoiMoi({ tenGoiY, onXong, onHuy }) {
   const qc = useQueryClient();
   const [ten, setTen] = useState(tenGoiY || '');
-  const [giuong, setGiuong] = useState('');
+  const [sdt, setSdt] = useState('');
+  const [phong, setPhong] = useState('');
   const [ngay, setNgay] = useState(homNayVN());
   const [err, setErr] = useState('');
   const [dangChay, setDangChay] = useState(false);
@@ -111,13 +134,17 @@ function ThemNguoiMoi({ tenGoiY, onXong, onHuy }) {
     setErr('');
     const hoTen = ten.trim();
     if (hoTen.length < 2) { setErr('Nhập họ tên (ít nhất 2 ký tự)'); return; }
-    if (!giuong) { setErr('Chọn giường trống'); return; }
+    const soDienThoai = sdt.replace(/[\s.-]/g, '');
+    if (soDienThoai && !/^\+?\d{8,14}$/.test(soDienThoai)) { setErr('Số điện thoại không hợp lệ (8 đến 14 chữ số)'); return; }
+    if (!phong) { setErr('Chọn KTX và phòng'); return; }
     setDangChay(true);
     try {
-      const r = await api.post('/ktx/nhanh/nguoi-tam', { ho_ten: hoTen, giuong_id: Number(giuong), ngay_vao: ngay });
+      const r = await api.post('/ktx/nhanh/nguoi-tam', {
+        ho_ten: hoTen, so_dien_thoai: soDienThoai || null, phong_id: Number(phong), ngay_vao: ngay,
+      });
       qc.invalidateQueries({ queryKey: ['ktx'] });
       const nhac = r?.data?.thue_phong?.nhac_dua_don;
-      onXong(`Đã thêm ${hoTen} (hồ sơ tạm) và xếp giường.${nhac ? ` Có trong danh sách đưa đi phỏng vấn ngày ${fmtNgay(nhac.ngay)}.` : ''}`, hoTen);
+      onXong(`Đã thêm ${hoTen} (hồ sơ tạm) và xếp phòng.${nhac ? ` Có trong danh sách đưa đi phỏng vấn ngày ${fmtNgay(nhac.ngay)}.` : ''}`, hoTen);
     } catch (e) {
       setErr(e?.message || 'Không thêm được');
     } finally {
@@ -128,16 +155,18 @@ function ThemNguoiMoi({ tenGoiY, onXong, onHuy }) {
   return (
     <div style={{ ...S.card, marginTop: 10 }}>
       <b>Thêm người chưa có trong hệ thống</b>
-      <div style={{ ...S.note, margin: '4px 0 8px' }}>Chỉ cần tên và giường. Khi người này có hồ sơ thật, bấm “Gán vào hồ sơ” ở thẻ của họ.</div>
+      <div style={{ ...S.note, margin: '4px 0 8px' }}>Chỉ cần tên và phòng, số điện thoại có thì nhập. Khi người này có hồ sơ thật, bấm “Gán vào hồ sơ” ở thẻ của họ.</div>
       <div style={{ display: 'grid', gap: 8 }}>
         <input className="form-input" placeholder="Họ tên *" value={ten} onChange={(e) => setTen(e.target.value)} style={{ fontSize: 16 }} />
-        <ChonGiuong value={giuong} onChange={setGiuong} />
+        <input className="form-input" type="tel" inputMode="tel" placeholder="Số điện thoại (không bắt buộc)"
+          value={sdt} onChange={(e) => setSdt(e.target.value)} style={{ fontSize: 16 }} />
+        <ChonPhong value={phong} onChange={setPhong} />
         <label style={S.note}>Ngày vào
           <input type="date" className="form-input" value={ngay} onChange={(e) => setNgay(e.target.value)} />
         </label>
         {err && <div style={{ color: 'var(--red)', fontSize: 13 }}>{err}</div>}
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn-primary" onClick={luu} disabled={dangChay}>{dangChay ? 'Đang lưu...' : 'Thêm và xếp giường'}</button>
+          <button className="btn-primary" onClick={luu} disabled={dangChay}>{dangChay ? 'Đang lưu...' : 'Thêm và xếp phòng'}</button>
           <button className="btn-ghost" onClick={onHuy} disabled={dangChay}>Huỷ</button>
         </div>
       </div>
@@ -254,7 +283,7 @@ export default function KtxNhanh({ nhung = false }) {
             </div>
             <div style={{ fontSize: 13, marginTop: 4 }}>
               {cn.thue_phong_id
-                ? `Đang ở ${cn.ktx_ten} · P.${cn.ten_phong} · giường ${cn.so_giuong} từ ${fmtNgay(cn.ngay_vao)}`
+                ? `Đang ở ${cn.ktx_ten} · P.${cn.ten_phong} từ ${fmtNgay(cn.ngay_vao)}`
                 : cn.phong_tro_ten ? `Đang ở phòng trọ ${cn.phong_tro_ten}` : 'Chưa ở KTX'}
             </div>
             <ThaoTac cn={cn} onXong={(m) => setThongBao(m)} />

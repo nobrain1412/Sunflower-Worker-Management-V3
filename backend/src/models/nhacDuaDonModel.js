@@ -1,7 +1,7 @@
 /**
  * Danh sách nhắc đưa đi phỏng vấn (nhac_dua_don).
  *
- * Luồng chính: người mới đến được xếp giường KTX → tự động vào danh sách
+ * Luồng chính: người mới đến được xếp phòng KTX → tự động vào danh sách
  * "đưa đi phỏng vấn" NGÀY HÔM SAU. Sáng hôm đó hệ thống gửi thông báo đẩy liệt
  * kê ai cần đưa đi, đang ở phòng nào, phỏng vấn công ty nào.
  */
@@ -12,7 +12,7 @@ const { homNayVN, congNgay } = require('../utils/gioVN');
 const TRANG_THAI_CAN_PHONG_VAN = ['moi_vao', 'doi_viec', 'cho_duyet'];
 
 /**
- * Gọi trong transaction xếp giường. Ngày đưa đi = hôm sau của ngày vào (nếu ngày
+ * Gọi trong transaction xếp phòng. Ngày đưa đi = hôm sau của ngày vào (nếu ngày
  * vào nhập lùi về quá khứ thì tính từ hôm nay, để không rơi vào ngày đã qua).
  * Trùng (đã có trong danh sách ngày đó) thì bỏ qua.
  */
@@ -37,14 +37,13 @@ async function danhSachTheoNgay(ngay, { chiDangCho = false, exec = db } = {}) {
             cn.ho_ten, cn.so_dien_thoai, cn.trang_thai AS trang_thai_cong_nhan,
             COALESCE(n.cong_ty_id, cn.cong_ty_id) AS cong_ty_hien_thi_id,
             ct.ten_cong_ty,
-            k.ten AS ktx_ten, p.ten_phong, g.so_thu_tu AS so_giuong,
+            k.ten AS ktx_ten, p.ten_phong,
             pt.ten AS phong_tro_ten
        FROM nhac_dua_don n
        JOIN cong_nhan cn ON cn.id = n.cong_nhan_id AND cn.deleted_at IS NULL
        LEFT JOIN cong_ty ct ON ct.id = COALESCE(n.cong_ty_id, cn.cong_ty_id)
        LEFT JOIN thue_phong tp ON tp.cong_nhan_id = cn.id AND tp.ngay_ra IS NULL
-       LEFT JOIN giuong g      ON g.id = tp.giuong_id
-       LEFT JOIN phong p       ON p.id = g.phong_id
+       LEFT JOIN phong p       ON p.id = tp.phong_id
        LEFT JOIN ky_tuc_xa k   ON k.id = p.ktx_id
        LEFT JOIN thue_phong_tro tpt ON tpt.cong_nhan_id = cn.id AND tpt.ngay_ra IS NULL
        LEFT JOIN phong_tro pt  ON pt.id = tpt.phong_tro_id
